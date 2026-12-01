@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test
+RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state
 WORKDIR /app
 COPY VERSION ./
 COPY updater/ updater/
@@ -19,6 +19,6 @@ RUN fdroid --version && apksigner version && aapt version && python3 -m unittest
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.0.0-alpha.5"
+LABEL org.opencontainers.image.version="2.0.0-alpha.6"
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["validate"]

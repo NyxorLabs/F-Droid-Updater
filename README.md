@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-alpha.5 — development only.**
+**Current version: 2.0.0-alpha.6 — development only.**
 
 ## Scope of this release
 
@@ -12,7 +12,7 @@ Universal self-hosted F-Droid repository updater by NyxorLabs.
 
 Alpha.2 adds stable release discovery through the GitHub API, bounded HTTPS downloads, optional GitHub API token, retry on transient network failures, rate-limit diagnostics, atomic staging, SHA-256 receipts and integrity-checked reuse. The token is never attached to APK downloads. SHA-256 from GitHub is checked when available; otherwise a local digest is recorded, not an upstream authenticity guarantee.
 
-Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. Alpha.5 adds per-app retention and explicit test-only cleanup. No production web server or scheduler is implemented.
+Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. Alpha.5 adds per-app retention and explicit test-only cleanup. Alpha.6 adds a serial test-only scheduler, persistent status, structured logs and optional guarded cleanup. No production web server is implemented.
 
 ## Development
 
@@ -75,6 +75,23 @@ After a successful publish-test:
 
 The first command previews deletions without deleting files. The second explicitly removes only recognized expired accepted staging directories and obsolete managed test snapshots. The active snapshot and its immediate predecessor are retained; the predecessor is for manual recovery, not an automatic rollback feature. Cleanup is blocked if the current snapshot differs from the current configuration or accepted versions. Quarantined, unverified, duplicate, unrecognized, or operator-modified staging directories are not automatically removed. The signing key and high-water acceptance ledger are not deletion candidates. Snapshots created before Alpha.5 lack the managed manifest and are not automatically removed. No production repository may be mounted for this test-only procedure. Back up the test volumes before applying cleanup.
 
+## Scheduled test updates (Alpha.6)
+
+Initialize the separate test repository and configure independently verified signer pins before enabling scheduling. A cycle discovers, stages and verifies every configured app. If any app fails, no new snapshot is published and cleanup is skipped. Accepted staging records from successful apps are retained for the next cycle. An unchanged recent snapshot is reused only after checking signed entry.jar, index-v2 and retained APK hashes; refresh after 24 hours. An optional --auto-prune applies the guarded Alpha.5 cleanup only after successful publication or validated reuse. Disabled by default.
+
+Run one cycle:
+
+    docker compose run --rm updater cycle-test
+    docker compose run --rm updater --auto-prune cycle-test
+
+Run the test scheduler with the override:
+
+    docker compose -f compose.yml -f compose.scheduler.yml up -d
+    docker compose logs -f updater
+    docker compose exec updater python3 -m updater status
+
+The default interval is 21600 seconds (6 hours), configurable using UPDATE_INTERVAL_SECONDS (300 to 604800). A cycle runs immediately, then waits the interval after completion; failures retry after the shorter of the interval and one hour. No overlapping scheduler cycles on the same state volume. SIGTERM/SIGINT stops the wait immediately and prevents a new cycle; a current bounded transfer or subprocess may finish before exit. Persistent status.json contains last successful cycle time, application results, publication and cleanup outcomes; Docker healthcheck reports unhealthy before the first success, after a failed cycle or when the last success is stale. State is not a public HTTP endpoint. The scheduler does not automatically initialize a repository or enable cleanup. Manual operations should not run concurrently with the scheduler.
+
 ## Roadmap
 
 1. Alpha.1: configuration, selection, container and CI.
@@ -88,7 +105,7 @@ The first command previews deletions without deleting files. The second explicit
 
 ## Safety and migration
 
-The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.5. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No production migration or production cleanup is implemented yet.
+The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.6. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No production migration or production cleanup is implemented yet.
 
 ## License
 

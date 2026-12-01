@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-alpha.6
+
+- Add serial test-only update cycles, configurable interval, error retry and graceful shutdown.
+- Reuse verified recent unchanged snapshots and refresh after 24 hours.
+- Add persistent cycle status, structured logs, Docker healthcheck and optional guarded cleanup.
+- Add thirteen scheduler regression tests. Production migration and end-to-end testing remain pending.
+
 ## 2.0.0-alpha.5
 
 - Retain up to keep_versions accepted APKs per application, ordered by Android versionCode.

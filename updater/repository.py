@@ -10,6 +10,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 from urllib.parse import urlsplit
 import uuid
 
@@ -317,8 +318,6 @@ def prune_test(root, staging, apps, apply=False):
 
 def build_index(work, state, signing, expected):
     from PIL import Image
-    from fdroidserver import common, index
-
     password = read_object(signing / "credentials.json").get("password")
     if not isinstance(password, str) or not password:
         raise RepositoryError("Missing test signing credentials")
@@ -343,7 +342,12 @@ def build_index(work, state, signing, expected):
         command(["fdroid", "update", "--create-metadata"], work)
     finally:
         config_path.unlink(missing_ok=True)
-    repo = work / "repo"
+    verify_index(work / "repo", state, expected)
+
+
+def verify_index(repo, state, expected):
+    from fdroidserver import common, index
+
     # Use F-Droid's own verification and pin the expected test repo certificate.
     original = common.config
     try:
@@ -366,7 +370,31 @@ def build_index(work, state, signing, expected):
         raise RepositoryError("Missing compatibility index-v1.jar")
 
 
-def publish_test(root, staging, apps, inspector=inspect_apk, builder=build_index):
+def snapshot_matches(work, state, expected, max_age=86400):
+    """Reuse a recent snapshot only after checking signed index and every APK."""
+    try:
+        manifest = read_object(work / "snapshot.json")
+        if (manifest.get("fingerprint") != state["fingerprint"]
+                or manifest.get("packages") != json.loads(json.dumps(expected))
+                or not 0 <= time.time() - (work / "snapshot.json").stat().st_mtime < max_age):
+            return False
+        repo = work / "repo"
+        approved = [v for versions in expected.values() for v in versions.values()]
+        if {p.name for p in repo.glob("*.apk")} != {v[0] for v in approved}:
+            return False
+        for name, digest, size, _ in approved:
+            path = repo / name
+            if (path.is_symlink() or not path.is_file() or path.stat().st_size != size
+                    or sha256_file(path) != digest):
+                return False
+        verify_index(repo, state, expected)
+        return True
+    except (RepositoryError, OSError, ValueError):
+        return False
+
+
+def publish_test(root, staging, apps, inspector=inspect_apk, builder=build_index,
+                 skip_unchanged=False):
     root, staging = Path(root).resolve(), Path(staging).resolve()
     if root == staging or root.is_relative_to(staging) or staging.is_relative_to(root):
         raise RepositoryError("Staging and test repository must be separate")
@@ -387,6 +415,10 @@ def publish_test(root, staging, apps, inspector=inspect_apk, builder=build_index
             expected = collect(staging, apps, destination, inspector)
             if not expected:
                 raise RepositoryError("No approved APKs")
+            if (skip_unchanged and previous is not None
+                    and snapshot_matches(snapshots / previous, state, expected)):
+                shutil.rmtree(work)
+                return root / "current"
             builder(work, state, root / "signing", expected)
             approved = [v for versions in expected.values() for v in versions.values()]
             if {p.name for p in destination.glob("*.apk")} != {v[0] for v in approved}:

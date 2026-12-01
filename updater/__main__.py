@@ -8,6 +8,7 @@ from .apk import VerificationError, inspect_apk, verify_staged
 from .config import ConfigError, load_config
 from .github import GitHub, TransferError
 from .repository import DEFAULT_URL, RepositoryError, init_test, publish_test, prune_test
+from .scheduler import SchedulerError, run_cycle, serve, read_status, healthy
 from .selection import SelectionError
 from .staging import stage
 
@@ -22,10 +23,34 @@ def main(argv=None):
     parser.add_argument("--test-root", type=Path, default=Path("/fdroid-test"))
     parser.add_argument("--test-url", default=DEFAULT_URL)
     parser.add_argument("--apply", action="store_true", help="Apply prune-test; otherwise dry run")
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test"])
+    parser.add_argument("--state", type=Path, default=Path("/state"))
+    parser.add_argument("--interval", type=int, default=21600, help="Seconds between completed cycles")
+    parser.add_argument("--auto-prune", action="store_true", help="Opt in to guarded test-only cleanup")
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health"])
     args = parser.parse_args(argv)
     if args.apply and args.command != "prune-test":
         parser.error("--apply is only valid for prune-test")
+    if args.auto_prune and args.command not in ("cycle-test", "serve-test"):
+        parser.error("--auto-prune is only valid for cycle-test or serve-test")
+    if not 300 <= args.interval <= 604800:
+        parser.error("--interval must be 300 to 604800 seconds")
+    if args.command in ("status", "health"):
+        import json
+        state = read_status(args.state)
+        if args.command == "status":
+            print(json.dumps(state, indent=2, sort_keys=True))
+            return 0 if state else 1
+        return 0 if healthy(state) else 1
+    if args.command in ("cycle-test", "serve-test"):
+        try:
+            if args.command == "cycle-test":
+                return 0 if run_cycle(args.config, args.test_root, args.staging, args.state,
+                                      args.interval, args.auto_prune) else 1
+            return serve(args.config, args.test_root, args.staging, args.state,
+                         args.interval, args.auto_prune)
+        except (SchedulerError, OSError) as exc:
+            print(f"Scheduler: {exc}", file=sys.stderr)
+            return 1
     try:
         apps = load_config(args.config)
     except ConfigError as exc:
