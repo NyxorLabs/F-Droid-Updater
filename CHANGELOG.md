@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-alpha.5
+
+- Retain up to keep_versions accepted APKs per application, ordered by Android versionCode.
+- Revalidate historical APKs and reject conflicting same-version bytes.
+- Add managed snapshot manifests and explicit dry-run/apply cleanup while preserving current and previous snapshots, signing keys and version ledgers.
+- Add ten retention regression tests. Production migration and automatic scheduling remain unsupported.
+
 ## 2.0.0-alpha.4
 
 - Add isolated test repository initialization with a new persistent signing key.

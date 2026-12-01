@@ -94,7 +94,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_index_exact_match(self):
         name = f"{APP.id}_32.apk"
-        expected = {APP.id: (name, DIGEST, len(DATA), 32)}
+        expected = {APP.id: {DIGEST: (name, DIGEST, len(DATA), 32)}}
         version = {"file": {"name": "/" + name, "sha256": DIGEST, "size": len(DATA)},
                    "manifest": {"versionCode": 32}}
         index = {"packages": {APP.id: {"versions": {DIGEST: version}}}}

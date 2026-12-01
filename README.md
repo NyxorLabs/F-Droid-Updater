@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-alpha.4 — development only.**
+**Current version: 2.0.0-alpha.5 — development only.**
 
 ## Scope of this release
 
@@ -12,7 +12,7 @@ Universal self-hosted F-Droid repository updater by NyxorLabs.
 
 Alpha.2 adds stable release discovery through the GitHub API, bounded HTTPS downloads, optional GitHub API token, retry on transient network failures, rate-limit diagnostics, atomic staging, SHA-256 receipts and integrity-checked reuse. The token is never attached to APK downloads. SHA-256 from GitHub is checked when available; otherwise a local digest is recorded, not an upstream authenticity guarantee.
 
-Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. No production web server, retention or scheduler is implemented.
+Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. Alpha.5 adds per-app retention and explicit test-only cleanup. No production web server or scheduler is implemented.
 
 ## Development
 
@@ -62,7 +62,18 @@ After configuring independently verified signer pins and successfully running ve
 
 The first command generates a NEW test-only key in a separate named volume, never touching an existing signing key. It refuses to initialize a nonempty directory. Keep that key private. The default repository URL is intentionally non-routable; specify --test-url https://test.example/fdroid/repo before init-test if needed. Reinitialization cannot change URL or overwrite the key. If interrupted during initialization, inspect the test volume; do not delete any production files.
 
-publish-test runs offline against local acceptance records. It creates a private snapshot with only the latest accepted APK per configured app, verifies signatures, names, SHA-256 and versionCode again, signs via fdroid update --create-metadata, verifies entry.jar against the test key and validates index-v2 against the accepted APKs. index-v1.jar is also required to exist. The current symlink switches only after success. Older test snapshots are kept; retention across published versions and cleanup will be implemented in Alpha.5. No web service is provided yet. Do not mount the test volume root in nginx: it contains the signing key and private metadata. The test fingerprint is NOT the existing production fingerprint. This is not a migration tool.
+publish-test runs offline against local acceptance records. It creates a private snapshot with up to keep_versions previously accepted APKs per configured app, verifies signatures, names, SHA-256 and versionCode again, signs via fdroid update --create-metadata, verifies entry.jar against the test key and validates index-v2 against the accepted APKs. index-v1.jar is also required to exist. The current symlink switches only after success. Older test snapshots are kept until explicit cleanup (see below). No web service is provided yet. Do not mount the test volume root in nginx: it contains the signing key and private metadata. The test fingerprint is NOT the existing production fingerprint. This is not a migration tool.
+
+## Retention and safe cleanup (Alpha.5)
+
+Each application has its own keep_versions setting. The newest accepted versions by numeric Android versionCode are included in the test index; every retained APK is verified again. Older already-accepted versions remain eligible, but a newly downloaded downgrade is still rejected. Identical duplicate versions are deduplicated and conflicting bytes for a versionCode block publication. This does not fetch old releases retrospectively.
+
+After a successful publish-test:
+
+    docker compose run --rm updater prune-test
+    docker compose run --rm updater --apply prune-test
+
+The first command previews deletions without deleting files. The second explicitly removes only recognized expired accepted staging directories and obsolete managed test snapshots. The active snapshot and its immediate predecessor are retained; the predecessor is for manual recovery, not an automatic rollback feature. Cleanup is blocked if the current snapshot differs from the current configuration or accepted versions. Quarantined, unverified, duplicate, unrecognized, or operator-modified staging directories are not automatically removed. The signing key and high-water acceptance ledger are not deletion candidates. Snapshots created before Alpha.5 lack the managed manifest and are not automatically removed. No production repository may be mounted for this test-only procedure. Back up the test volumes before applying cleanup.
 
 ## Roadmap
 
@@ -77,7 +88,7 @@ publish-test runs offline against local acceptance records. It creates a private
 
 ## Safety and migration
 
-The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.4. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No migration or destructive cleanup is implemented yet.
+The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.5. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No production migration or production cleanup is implemented yet.
 
 ## License
 
