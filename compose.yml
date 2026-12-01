@@ -1,0 +1,16 @@
+# Alpha.1 is intentionally a one-shot validation container, not a production updater.
+services:
+  updater:
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.1
+    command: ["--config", "/config/apps.yml", "validate"]
+    read_only: true
+    network_mode: none
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: ./apps.example.yml
+        target: /config/apps.yml
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,10 @@
+# Example only. No signing material or private server settings.
+apps:
+  - id: com.v2ray.ang.fdroid
+    repository: 2dust/v2rayNG
+    asset_pattern: '^v2rayNG_[0-9]+\.[0-9]+\.[0-9]+-fdroid_arm64-v8a\.apk$'
+    keep_versions: 6
+  - id: com.vangeaux.lagrange
+    repository: van-geaux/lagrange-reader
+    asset_pattern: '^Lagrange-[0-9]+\.[0-9]+\.[0-9]+\.apk$'
+    keep_versions: 3

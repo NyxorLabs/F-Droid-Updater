@@ -1,0 +1,12 @@
+.git
+.github
+__pycache__
+**/__pycache__
+.venv
+.env*
+data
+secrets
+*.jks
+*.keystore
+*.apk
+config.yml

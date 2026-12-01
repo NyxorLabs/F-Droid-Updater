@@ -1,0 +1,57 @@
+name: CI and container
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Compose
+        run: docker compose config --quiet
+      - name: Run unit tests inside Docker
+        run: docker build --target test --tag fdroid-updater-test .
+      - name: Build runtime
+        run: docker build --tag fdroid-updater:ci .
+      - name: Smoke test isolated runtime
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            -v "$PWD/apps.example.yml:/config/apps.yml:ro" fdroid-updater:ci validate
+          test "$(docker run --rm fdroid-updater:ci --version)" = "$(cat VERSION)"
+  publish:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and publish versioned image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          image=ghcr.io/nyxorlabs/f-droid-updater
+          docker build --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$version"
+          docker push "$image:sha-$GITHUB_SHA"
+          docker logout ghcr.io

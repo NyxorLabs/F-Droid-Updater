@@ -1,0 +1,59 @@
+"""Strict parsing of the user-owned application configuration."""
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+import yaml
+
+
+class ConfigError(ValueError):
+    """Invalid configuration."""
+
+
+@dataclass(frozen=True)
+class App:
+    id: str
+    repository: str
+    asset_pattern: str
+    keep_versions: int
+
+
+def load_config(path: Path) -> tuple[App, ...]:
+    try:
+        with path.open(encoding="utf-8") as handle:
+            data = yaml.safe_load(handle)
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise ConfigError("Cannot read configuration") from exc
+    if not isinstance(data, dict) or set(data) != {"apps"}:
+        raise ConfigError("Expected a mapping containing only apps")
+    if not isinstance(data["apps"], list) or not data["apps"]:
+        raise ConfigError("apps must be a non-empty list")
+    result = []
+    ids = set()
+    for index, raw in enumerate(data["apps"], 1):
+        if not isinstance(raw, dict) or set(raw) != {
+            "id", "repository", "asset_pattern", "keep_versions"
+        }:
+            raise ConfigError(f"App {index}: unexpected or missing fields")
+        app = App(**raw)
+        if not isinstance(app.id, str) or not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", app.id
+        ):
+            raise ConfigError(f"App {index}: invalid Android application ID")
+        if app.id in ids:
+            raise ConfigError(f"App {index}: duplicate application ID")
+        if not isinstance(app.repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", app.repository
+        ):
+            raise ConfigError(f"App {index}: repository must be owner/name")
+        if not isinstance(app.asset_pattern, str) or not 1 <= len(app.asset_pattern) <= 256:
+            raise ConfigError(f"App {index}: invalid asset pattern")
+        try:
+            re.compile(app.asset_pattern)
+        except re.error as exc:
+            raise ConfigError(f"App {index}: invalid regular expression") from exc
+        if type(app.keep_versions) is not int or not 1 <= app.keep_versions <= 100:
+            raise ConfigError(f"App {index}: keep_versions must be an integer from 1 to 100")
+        ids.add(app.id)
+        result.append(app)
+    return tuple(result)
