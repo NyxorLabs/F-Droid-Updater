@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-alpha.3 — development only.**
+**Current version: 2.0.0-alpha.4 — development only.**
 
 ## Scope of this release
 
@@ -12,7 +12,7 @@ Universal self-hosted F-Droid repository updater by NyxorLabs.
 
 Alpha.2 adds stable release discovery through the GitHub API, bounded HTTPS downloads, optional GitHub API token, retry on transient network failures, rate-limit diagnostics, atomic staging, SHA-256 receipts and integrity-checked reuse. The token is never attached to APK downloads. SHA-256 from GitHub is checked when available; otherwise a local digest is recorded, not an upstream authenticity guarantee.
 
-Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never modified or published. No F-Droid indexing, retention or scheduler is implemented.
+Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. No production web server, retention or scheduler is implemented.
 
 ## Development
 
@@ -53,6 +53,17 @@ A private GHCR package may require docker login; do not put credentials in the C
 
 `inspect` downloads and reports the signature and package metadata but never trusts a new certificate automatically. Independently confirm the SHA-256 of the signer using a trusted upstream APK (or an already trusted installed APK), then set `signer_sha256` for each application in your local configuration. The example pins are null intentionally. `verify` fails closed without a pin or when the package, signature, digest or version policy fails. A persistent accepted.json ledger rejects downgrades and different bytes with the same versionCode after the first acceptance; it is not seeded from the existing production repo yet. Signer rotation and multiple signers are unsupported. Rejected files remain in non-public staging with a quarantined verification.json record. Staged and verified APKs must not be exposed via nginx in this version. Back up the staging volume to retain its ledger. Tool output and ledger are not a substitute for checking the production repository during migration.
 
+## Isolated signed test repository (Alpha.4)
+
+After configuring independently verified signer pins and successfully running verify for every configured app:
+
+    docker compose run --rm updater init-test
+    docker compose run --rm updater publish-test
+
+The first command generates a NEW test-only key in a separate named volume, never touching an existing signing key. It refuses to initialize a nonempty directory. Keep that key private. The default repository URL is intentionally non-routable; specify --test-url https://test.example/fdroid/repo before init-test if needed. Reinitialization cannot change URL or overwrite the key. If interrupted during initialization, inspect the test volume; do not delete any production files.
+
+publish-test runs offline against local acceptance records. It creates a private snapshot with only the latest accepted APK per configured app, verifies signatures, names, SHA-256 and versionCode again, signs via fdroid update --create-metadata, verifies entry.jar against the test key and validates index-v2 against the accepted APKs. index-v1.jar is also required to exist. The current symlink switches only after success. Older test snapshots are kept; retention across published versions and cleanup will be implemented in Alpha.5. No web service is provided yet. Do not mount the test volume root in nginx: it contains the signing key and private metadata. The test fingerprint is NOT the existing production fingerprint. This is not a migration tool.
+
 ## Roadmap
 
 1. Alpha.1: configuration, selection, container and CI.
@@ -66,7 +77,7 @@ A private GHCR package may require docker login; do not put credentials in the C
 
 ## Safety and migration
 
-The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.3. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No migration or destructive cleanup is implemented yet.
+The updater will preserve upstream APK signatures. Repository signing keys are separate from APK signing keys. Never commit signing keys, credentials, real repository data or downloaded APKs. Do not mount production repository data in Alpha.4. Migration must preserve the existing index signing key, repository URL, APKs and metadata; test a copy before switching containers. No migration or destructive cleanup is implemented yet.
 
 ## License
 

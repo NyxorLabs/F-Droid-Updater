@@ -1,4 +1,4 @@
-"""One-shot discovery and staging; never publish APKs to F-Droid."""
+"""Discover, stage and verify APKs; build isolated test indexes."""
 import argparse
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import sys
 from .apk import VerificationError, inspect_apk, verify_staged
 from .config import ConfigError, load_config
 from .github import GitHub, TransferError
+from .repository import DEFAULT_URL, RepositoryError, init_test, publish_test
 from .selection import SelectionError
 from .staging import stage
 
@@ -18,7 +19,9 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=VERSION.read_text().strip())
     parser.add_argument("--config", type=Path, default=Path("/config/apps.yml"))
     parser.add_argument("--staging", type=Path, default=Path("/staging"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify"])
+    parser.add_argument("--test-root", type=Path, default=Path("/fdroid-test"))
+    parser.add_argument("--test-url", default=DEFAULT_URL)
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test"])
     args = parser.parse_args(argv)
     try:
         apps = load_config(args.config)
@@ -30,6 +33,18 @@ def main(argv=None):
         for app in apps:
             print(f"{app.id}: {app.repository}")
         return 0
+    if args.command in ("init-test", "publish-test"):
+        try:
+            if args.command == "init-test":
+                fingerprint = init_test(args.test_root, args.test_url)
+                print(f"TEST repository signing fingerprint: {fingerprint}")
+            else:
+                path = publish_test(args.test_root, args.staging, apps)
+                print(f"Signed TEST snapshot: {path} (not served by nginx)")
+            return 0
+        except (RepositoryError, VerificationError, OSError) as exc:
+            print(f"Test repository: {exc}", file=sys.stderr)
+            return 1
     client = GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
     failed = False
     for app in apps:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-alpha.4
+
+- Add isolated test repository initialization with a new persistent signing key.
+- Revalidate accepted APKs, generate and verify signed F-Droid indexes with fdroidserver, then switch snapshots atomically.
+- Add nine repository regression tests; preserve previous snapshots on failure.
+- No production migration, nginx deployment or retention yet.
+
 ## 2.0.0-alpha.3
 
 - Inspect signatures and Android metadata with apksigner and aapt.

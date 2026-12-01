@@ -1,9 +1,11 @@
 # Development only. Never expose staging to the F-Droid web server.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.3
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.4
     command: ["--config", "/config/apps.yml", "validate"]
     read_only: true
+    tmpfs:
+      - /tmp:mode=1777
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     environment:
@@ -16,5 +18,7 @@ services:
         bind:
           create_host_path: false
       - staging:/staging
+      - fdroid-test:/fdroid-test
 volumes:
   staging:
+  fdroid-test:
