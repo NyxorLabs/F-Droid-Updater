@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(cat VERSION)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$ ]]
           image=ghcr.io/nyxorlabs/f-droid-updater
           docker build --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin

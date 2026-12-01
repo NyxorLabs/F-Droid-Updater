@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-alpha.7.1
+
+- Handle signed legacy onboarding assets repo-link.txt and add-repo.png without treating them as Android APKs.
+- Verify exact auxiliary records and file hashes, then export after indexing; reject unknown non-APK records.
+- Add five migration regression tests and preview alias for /fdroid/repo/.
+- Permit dotted alpha patch versions in CI image tagging.
+
 ## 2.0.0-alpha.7
 
 - Add offline migration audit and candidate generation using the existing repository signing key and signed APK inventory.

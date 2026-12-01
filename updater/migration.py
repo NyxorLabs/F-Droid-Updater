@@ -20,6 +20,7 @@ HEX = r"[0-9a-f]{64}"
 PUBLIC_INDEX = {"entry.jar", "index-v2.json", "index-v1.jar", "index.jar",
                 "index.xml", "index-v1.json", "entry.json"}
 IMAGE_SUFFIX = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+LEGACY_HELPERS = {"repo-link.txt", "add-repo.png"}
 
 
 def credentials(directory):
@@ -52,7 +53,7 @@ def signed_json(path, fingerprint, deprecated=False):
         common.config = original
 
 
-def inventory(index, url):
+def inventory(index, url, auxiliary=None):
     """Normalize signed v1 package records to the exact expected v2 file set."""
     try:
         if index["repo"]["address"] != url:
@@ -65,6 +66,26 @@ def inventory(index, url):
         for app_id, versions in packages.items():
             if not isinstance(versions, list) or not versions:
                 raise RepositoryError("Invalid signed legacy versions")
+            # Old fdroidserver also indexed two public onboarding files as
+            # SHA-256-named generic packages without an Android versionCode.
+            # Only these exact filenames may be separated from APK inventory.
+            if auxiliary is not None and re.fullmatch(HEX, app_id):
+                item = versions[0]
+                name = item.get("apkName")
+                digest = item.get("hash")
+                size = item.get("size")
+                code = item.get("versionCode", 0)
+                if (len(versions) != 1 or name not in LEGACY_HELPERS
+                        or name in names or digest != app_id
+                        or item.get("packageName") != app_id
+                        or item.get("hashType", "sha256") != "sha256"
+                        or type(size) is not int or size <= 0
+                        or type(code) is not int or code != 0
+                        or item.get("signer") or item.get("sig")):
+                    raise RepositoryError("Unsupported signed legacy non-APK record")
+                names.add(name)
+                auxiliary[app_id] = {digest: (name, digest, size, 0)}
+                continue
             codes = set()
             records = {}
             for item in versions:
@@ -81,8 +102,10 @@ def inventory(index, url):
                 codes.add(code)
                 records[digest] = (name, digest, size, code)
             result[app_id] = records
+        if not result:
+            raise RepositoryError("No Android APKs in signed legacy index")
         return result
-    except (KeyError, TypeError):
+    except (KeyError, TypeError, AttributeError):
         raise RepositoryError("Malformed signed legacy index") from None
 
 
@@ -100,7 +123,8 @@ def audit(source, secret_dir, apps, work, require_pins=False,
     if archive.exists() and (archive.is_symlink() or any(archive.rglob("*.apk"))):
         raise RepositoryError("Nonempty legacy APK archive requires a separate migration")
     signed = reader(repo / "index-v1.jar", data["fingerprint"], deprecated=True)
-    expected = inventory(signed, data["repo_url"])
+    auxiliary = {}
+    expected = inventory(signed, data["repo_url"], auxiliary)
     if (repo / "entry.jar").exists() or (repo / "index-v2.json").exists():
         entry = reader(repo / "entry.jar", data["fingerprint"])
         v2 = repo / "index-v2.json"
@@ -110,7 +134,16 @@ def audit(source, secret_dir, apps, work, require_pins=False,
         v2_data = read_object(v2)
         if v2_data.get("repo", {}).get("address") != data["repo_url"]:
             raise RepositoryError("Legacy v2 repository URL differs")
-        check_index(v2_data, expected)
+        # The authenticated v2 index must match *both* APKs and known helpers.
+        check_index(v2_data, {**expected, **auxiliary})
+    helper_report = {}
+    for versions in auxiliary.values():
+        for name, digest, size, _ in versions.values():
+            path = repo / name
+            if (path.is_symlink() or not path.is_file() or path.stat().st_size != size
+                    or sha256_file(path) != digest):
+                raise RepositoryError(f"Legacy helper differs from signed index: {name}")
+            helper_report[name] = {"sha256": digest, "size": size}
     configured = {app.id: app for app in apps}
     if set(expected) - set(configured):
         raise RepositoryError("Legacy contains APKs missing from application configuration")
@@ -133,6 +166,7 @@ def audit(source, secret_dir, apps, work, require_pins=False,
             if require_pins or app.signer_sha256:
                 validate_policy(app, info, digest)
     report = {"repo_url": data["repo_url"], "fingerprint": actual,
+              "public_helpers": helper_report,
               "applications": {p: {"versions": len(v), "max_version_code": max(x[3] for x in v.values()),
                                    "observed_signer_sha256": observed[p],
                                    "pin_configured": bool(configured[p].signer_sha256)}
@@ -282,6 +316,18 @@ def prepare(source, secret_dir, private, public, apps, auditor=audit, generator=
             snapshots.mkdir(mode=0o755, exist_ok=True)
             temp_export = snapshots / ("candidate-" + uuid.uuid4().hex)
             export_public(repo, temp_export, expected)
+            # Copy helpers AFTER fdroid update so they cannot become packages again.
+            for name, item in report.get("public_helpers", {}).items():
+                if name not in LEGACY_HELPERS:
+                    raise RepositoryError("Unexpected public helper")
+                source_file = source / "repo" / name
+                target = temp_export / name
+                if source_file.is_symlink() or not source_file.is_file() or target.exists():
+                    raise RepositoryError("Unsafe public helper path")
+                shutil.copyfile(source_file, target)
+                if target.stat().st_size != item["size"] or sha256_file(target) != item["sha256"]:
+                    raise RepositoryError("Legacy helper changed during copy")
+                target.chmod(0o644)
             atomic_json(work / "migration-report.json", report)
             link.symlink_to(temp_export.relative_to(public), target_is_directory=True)
             os.replace(link, current)

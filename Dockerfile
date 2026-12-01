@@ -21,6 +21,6 @@ RUN fdroid --version && apksigner version && aapt version && python3 -m unittest
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.0.0-alpha.7"
+LABEL org.opencontainers.image.version="2.0.0-alpha.7.1"
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["validate"]

@@ -1,3 +1,4 @@
+from copy import deepcopy
 from dataclasses import replace
 import hashlib
 import json
@@ -118,3 +119,80 @@ class MigrationTests(unittest.TestCase):
         (self.source / "metadata" / "bad").symlink_to(self.secrets / "repo.keystore")
         with self.assertRaises(RepositoryError):
             self.prepare()
+
+
+    def helper_indexes(self):
+        v1 = deepcopy(INDEX)
+        v2 = {"repo": {"address": URL}, "packages": {APP.id: {
+            "versions": {DIGEST: {"file": {"name": "/" + NAME, "sha256": DIGEST,
+                                           "size": len(DATA)},
+                                  "manifest": {"versionCode": 243}}}}}}
+        for name, data in [("repo-link.txt", b"repo link"), ("add-repo.png", b"QR image")]:
+            digest = hashlib.sha256(data).hexdigest()
+            (self.source / "repo" / name).write_bytes(data)
+            v1["packages"][digest] = [{"apkName": name, "hash": digest,
+                "hashType": "sha256", "size": len(data), "packageName": digest,
+                "versionName": digest[:7]}]
+            v2["packages"][digest] = {"versions": {digest: {"file": {
+                "name": "/" + name, "sha256": digest, "size": len(data)},
+                "manifest": {"versionCode": 0}}}}
+        return v1, v2
+
+    def audit_indexes(self, v1, v2, *args, **kwargs):
+        path = self.source / "repo" / "index-v2.json"
+        path.write_text(json.dumps(v2))
+        def reader(pathname, *a, **k):
+            if pathname.name == "index-v1.jar":
+                return v1
+            return {"index": {"name": "/index-v2.json",
+                              "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}}
+        return audit(*args, **kwargs, reader=reader,
+                     inspector=lambda p: ApkInfo(APP.id, 243, "2.4.3", APP.signer_sha256),
+                     fingerprint_reader=lambda *a: FINGERPRINT)
+
+    def test_helpers_verified_in_both_indexes_and_exported_after_indexing(self):
+        v1, v2 = self.helper_indexes()
+        def auditor(*args, **kwargs):
+            return self.audit_indexes(v1, v2, *args, **kwargs)
+        def generator(work, *args):
+            self.assertFalse((work / "repo" / "repo-link.txt").exists())
+            self.assertFalse((work / "repo" / "add-repo.png").exists())
+            self.generator(work, *args)
+        report = prepare(self.source, self.secrets, self.private, self.public,
+                         [APP], auditor, generator)
+        self.assertEqual(set(report["applications"]), {APP.id})
+        self.assertEqual(set(report["public_helpers"]), {"repo-link.txt", "add-repo.png"})
+        for name in report["public_helpers"]:
+            self.assertEqual((self.public / "current" / name).read_bytes(),
+                             (self.source / "repo" / name).read_bytes())
+
+    def test_helper_tampering_blocks_audit(self):
+        v1, v2 = self.helper_indexes()
+        (self.source / "repo" / "add-repo.png").write_bytes(b"bad")
+        with self.assertRaises(RepositoryError):
+            self.audit_indexes(v1, v2, self.source, self.secrets, [APP], self.source)
+
+    def test_helper_v2_mismatch_blocks_audit(self):
+        v1, v2 = self.helper_indexes()
+        key = next(k for k in v2["packages"] if k != APP.id)
+        v2["packages"].pop(key)
+        with self.assertRaises(RepositoryError):
+            self.audit_indexes(v1, v2, self.source, self.secrets, [APP], self.source)
+
+    def test_unknown_non_apk_and_fake_apk_not_ignored(self):
+        v1, _ = self.helper_indexes()
+        key = next(k for k in v1["packages"] if k != APP.id)
+        for name in ("config.yml", "other.apk"):
+            bad = deepcopy(v1)
+            bad["packages"][key][0]["apkName"] = name
+            with self.assertRaises(RepositoryError):
+                inventory(bad, URL, {})
+        bad = deepcopy(v1)
+        del bad["packages"][APP.id][0]["versionCode"]
+        with self.assertRaises(RepositoryError):
+            inventory(bad, URL, {})
+
+    def test_generated_index_must_not_include_helpers(self):
+        v1, _ = self.helper_indexes()
+        with self.assertRaises(RepositoryError):
+            inventory(v1, URL)
