@@ -147,6 +147,11 @@ def run_cycle(config, root, staging, state, interval=21600, auto_prune=False,
 
 
 def serve(config, root, staging, state, interval=21600, auto_prune=False):
+    return serve_loop(lambda stop: run_cycle(config, root, staging, state, interval,
+                                             auto_prune, stop), interval)
+
+
+def serve_loop(cycle, interval):
     stop = threading.Event()
 
     def request_stop(signum, frame):
@@ -157,7 +162,7 @@ def serve(config, root, staging, state, interval=21600, auto_prune=False):
     try:
         while not stop.is_set():
             try:
-                success = run_cycle(config, root, staging, state, interval, auto_prune, stop)
+                success = cycle(stop=stop)
             except (SchedulerError, OSError) as exc:
                 emit("cycle_unavailable", reason=("I/O error" if isinstance(exc, OSError) else str(exc)))
                 success = False

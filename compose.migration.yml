@@ -2,7 +2,7 @@
 name: fdroid-migration
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-beta.1
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-beta.2
     command: ["migration-audit"]
     read_only: true
     network_mode: none
@@ -31,6 +31,8 @@ services:
           create_host_path: false
       - migration-private:/migration-private
       - migration-public:/migration-public
+      - preview-staging:/staging
+      - preview-state:/state
   web:
     image: nginx:stable-alpine
     profiles: ["preview"]
@@ -43,3 +45,5 @@ services:
 volumes:
   migration-private:
   migration-public:
+  preview-staging:
+  preview-state:

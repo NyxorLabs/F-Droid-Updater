@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-beta.1 — development only.**
+**Current version: 2.0.0-beta.2 — development only.**
 
 ## Scope of this release
 
@@ -99,6 +99,18 @@ See [the offline migration guide](docs/MIGRATION.md). Use a read-only legacy bac
 ## Beta.1 integration gate
 
 CI builds a separate test-only image with Debian Android framework resources, generates genuine APKs signed with an ephemeral fixture key, exercises staging, version policy, retention, signed index generation and reuse, and rehearses migration of signed legacy indexes including onboarding files. The integration container runs offline, with a read-only root and no production credentials. The additional Android framework resource package is not included in the published runtime. Unit tests remain in the test target. Beta.1 is an integration checkpoint, not a production cutover release; imported production history, upstream GPG policy compatibility and the live scheduler remain to be implemented.
+
+## Beta.2 migrated preview updates
+
+The migrated public snapshot is a verified signed history; the original read-only backup and a persistent private published-floor.json prevent resetting to older versions. The updater validates both indexes, all published APKs and known onboarding files before discovery. A known older release already in the current inventory is a no-op; an unknown downgrade, same-version replacement, failed signature or failed transfer blocks publication. Existing history is preserved until a genuinely newer APK arrives; retention then applies to that app. New unpinned apps are disabled. The original signing key and URL are reused. Publication switches the public snapshot only after validation. The old migration-prepare command refuses to reset a preview once updates are initialized.
+
+For a **preview only**, after successful migration and Beta.2 CI, use the additional compose.migration.scheduler.yml file with the migration Compose stack:
+
+    docker compose -f compose.migration.yml -f compose.migration.scheduler.yml run --rm updater migration-cycle
+    docker compose -f compose.migration.yml -f compose.migration.scheduler.yml --profile preview up -d
+    docker compose -f compose.migration.yml -f compose.migration.scheduler.yml exec updater python3 -m updater status
+
+The override enables network access and scheduling; without it the migration stack remains offline. Do not run migration-prepare or a second writer concurrently. Preview snapshots and staging are retained (no automated disk cleanup yet); monitor disk usage. The preview is not a production replacement: upstream GPG verification used by the legacy deployment, audited cleanup, landing page, production cutover and recovery testing remain pending. Do not point the live proxy at the preview.
 
 ## Roadmap
 

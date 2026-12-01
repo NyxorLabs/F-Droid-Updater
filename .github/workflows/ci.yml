@@ -25,6 +25,7 @@ jobs:
           docker compose config --quiet
           docker compose -f compose.yml -f compose.scheduler.yml config --quiet
           docker compose -f compose.migration.yml --profile preview config --quiet
+          docker compose -f compose.migration.yml -f compose.migration.scheduler.yml --profile preview config --quiet
       - name: Run unit tests inside Docker
         run: docker build --target test --tag fdroid-updater-test .
       - name: Build offline integration test image

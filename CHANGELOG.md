@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.2
+
+- Add migrated preview scheduler backed by signed published history and a persistent publication floor.
+- Preserve legacy filenames and retained history, skip known older releases, reject unknown downgrades and disable unpinned new apps.
+- Rebuild with the original signing key and atomic public snapshot switch; block resetting an initialized preview with migration-prepare.
+- Extend genuine APK integration test and add two policy tests. No production cutover, upstream GPG parity or automatic cleanup yet.
+
 ## 2.0.0-beta.1
 
 - Add an offline real signed APK integration gate to CI, covering staging, verification, downgrade rejection, retention, signed index reuse, legacy onboarding-file migration and failed migration rollback.

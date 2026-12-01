@@ -269,6 +269,8 @@ def prepare(source, secret_dir, private, public, apps, auditor=audit, generator=
     private.mkdir(mode=0o700, parents=True, exist_ok=True)
     public.mkdir(mode=0o755, parents=True, exist_ok=True)
     with locked(private):
+        if (private / "published-floor.json").exists():
+            raise RepositoryError("Preview updates already initialized; refusing to restore legacy snapshot")
         # Both roots must be explicitly new or owned by this migration utility.
         for root, marker in [(private, ".migration-private"), (public, ".migration-public")]:
             if (root / marker).is_file():

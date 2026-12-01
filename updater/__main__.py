@@ -10,6 +10,8 @@ from .github import GitHub, TransferError
 from .repository import DEFAULT_URL, RepositoryError, init_test, publish_test, prune_test
 from .scheduler import SchedulerError, run_cycle, serve, read_status, healthy
 from .migration import audit, prepare, disjoint
+from .migrated import run_migrated_cycle
+from .scheduler import serve_loop
 from .selection import SelectionError
 from .staging import stage
 
@@ -31,7 +33,7 @@ def main(argv=None):
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve"])
     args = parser.parse_args(argv)
     if args.apply and args.command != "prune-test":
         parser.error("--apply is only valid for prune-test")
@@ -55,6 +57,18 @@ def main(argv=None):
                          args.interval, args.auto_prune)
         except (SchedulerError, OSError) as exc:
             print(f"Scheduler: {exc}", file=sys.stderr)
+            return 1
+    if args.command in ("migration-cycle", "migration-serve"):
+        from functools import partial
+        cycle = partial(run_migrated_cycle, args.config, args.legacy, args.migration_secrets,
+                        args.migration_private, args.migration_public, args.staging,
+                        args.state, args.interval)
+        try:
+            if args.command == "migration-cycle":
+                return 0 if cycle() else 1
+            return serve_loop(cycle, args.interval)
+        except (RepositoryError, SchedulerError, OSError) as exc:
+            print(f"Preview scheduler: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
             return 1
     try:
         apps = load_config(args.config)

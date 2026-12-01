@@ -1,0 +1,20 @@
+# Explicit preview-only opt-in. Do not route production traffic to this stack.
+services:
+  updater:
+    network_mode: bridge
+    command: ["--interval", "${UPDATE_INTERVAL_SECONDS:-21600}", "migration-serve"]
+    restart: unless-stopped
+    stop_grace_period: 10m
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "python3", "-m", "updater", "health"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

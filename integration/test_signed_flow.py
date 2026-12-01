@@ -17,6 +17,7 @@ from updater.migration import audit, prepare, signed_json, inventory
 from updater.repository import (ALIAS, RepositoryError, command, create_key,
     init_test, key_fingerprint, publish_test, prune_test, read_object)
 from updater.staging import sha256_file, stage
+from updater.migrated import update_preview
 
 
 PACKAGE = "com.nyxorlabs.fixture"
@@ -150,13 +151,49 @@ class SignedFlow(unittest.TestCase):
                 self.assertEqual(sha256_file(exported / name), sha256_file(legacy / "repo" / name))
             for forbidden in ("config.yml", "repo.keystore", "migration.json"):
                 self.assertFalse((exported / forbidden).exists())
+            # Exercise the actual migrated update with real signed APKs.
+            class LocalGitHub(LocalTransfer):
+                def __init__(self, path, asset):
+                    super().__init__(path)
+                    self.asset = asset
+
+                def latest(self, app):
+                    return self.asset
+
+            def client_for(code, path):
+                asset = Asset(code, path.name, path.stat().st_size, sha256_file(path), "",
+                              f"v1.0.{code}", app.repository)
+                return LocalGitHub(path, asset)
+
+            preview_stage = root / "preview-stage"
+            # Older API result is recognized from signed imported history.
+            self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
+                                            [app], client_for(2, originals[2])), "unchanged")
+            self.assertEqual(exported.readlink(), old_link)
+            new_apk = self.make_apk(root, key, 4)
+            self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
+                                            [app], client_for(4, new_apk)), "published")
+            old_link = exported.readlink()
+            self.assertEqual({p.name for p in exported.glob("*.apk")},
+                             {f"{PACKAGE}_3.apk", new_apk.name})
+            self.assertEqual(sha256_file(exported / new_apk.name), sha256_file(new_apk))
+            with self.assertRaises(RepositoryError):
+                update_preview(legacy, secrets, private, public, preview_stage,
+                               [app], client_for(1, originals[1]))
+            self.assertEqual(exported.readlink(), old_link)
+            # Once scheduled updates are initialized, a legacy prepare cannot roll back.
+            with self.assertRaises(RepositoryError):
+                prepare(legacy, secrets, private, public, [app])
+            self.assertEqual(exported.readlink(), old_link)
             # Wrong app pin and changed bytes must preserve the previous export.
             with self.assertRaises(VerificationError):
-                prepare(legacy, secrets, private, public, [replace(app, signer_sha256="a"*64)])
+                update_preview(legacy, secrets, private, public, preview_stage,
+                               [replace(app, signer_sha256="a"*64)], client_for(4, new_apk))
             self.assertEqual(exported.readlink(), old_link)
             (legacy / "repo" / f"{PACKAGE}_3.apk").write_bytes(b"tampered")
             with self.assertRaises(RepositoryError):
-                prepare(legacy, secrets, private, public, [app])
+                update_preview(legacy, secrets, private, public, preview_stage,
+                               [app], client_for(4, new_apk))
             self.assertEqual(exported.readlink(), old_link)
             self.assertEqual(sha256_file(exported / f"{PACKAGE}_3.apk"),
                              sha256_file(originals[3]))
