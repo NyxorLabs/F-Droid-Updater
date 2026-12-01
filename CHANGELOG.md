@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.4.1
+
+- Fix landing root routing: use an internal rewrite to a file served with root, avoiding Nginx appending index.html to a file alias.
+- Strengthen HTTP smoke checks for the landing page, both assets, CSP, redirect and internal-only index route. Avoid curl/grep early pipe closure under pipefail.
+- Keep all integration tests and Trivy publication gates enabled.
+
 ## 2.0.0-beta.4
 
 - Restore the repository landing route with responsive local assets, connection link, QR code and index-derived app catalog.
