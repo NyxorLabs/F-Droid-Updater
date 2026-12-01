@@ -27,16 +27,16 @@ jobs:
           docker compose -f compose.migration.yml --profile preview config --quiet
           docker compose -f compose.migration.yml -f compose.migration.scheduler.yml --profile preview config --quiet
       - name: Run unit tests inside Docker
-        run: docker build --target test --tag fdroid-updater-test .
+        run: docker build --pull --target test --tag fdroid-updater-test .
       - name: Build offline integration test image
-        run: docker build --target integration --tag fdroid-updater-integration .
+        run: docker build --pull --target integration --tag fdroid-updater-integration .
       - name: Real APK and signed repository integration
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
             fdroid-updater-integration python3 -m unittest discover -s integration -v
       - name: Build runtime
-        run: docker build --tag fdroid-updater:ci .
+        run: docker build --pull --tag fdroid-updater:ci .
       - name: Smoke test isolated runtime
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -61,9 +61,9 @@ jobs:
           version="$(cat VERSION)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$ ]]
           image=ghcr.io/nyxorlabs/f-droid-updater
-          docker build --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build --pull --no-cache --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
           bash scripts/scan-image.sh "$image:$version"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$image:$version"
           docker push "$image:sha-$GITHUB_SHA"
           docker logout ghcr.io

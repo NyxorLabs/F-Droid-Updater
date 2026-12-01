@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.3.1
+
+- Refresh all installed Debian packages during image construction, including inherited libraries such as libzstd1 (CVE-2026-124851).
+- Pull fresh base images and rebuild the publish image without cached layers before the unchanged Trivy vulnerability gate.
+- Delay registry login until the exact image passes the scan. No CVE exceptions or disabled security checks.
+
 ## 2.0.0-beta.3
 
 - Require independently pinned detached OpenPGP signatures for v2rayNG downloads in the migrated preview and CLI verification paths; support optional per-app GPG pins.

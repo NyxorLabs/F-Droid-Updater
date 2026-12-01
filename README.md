@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-beta.3 — development only.**
+**Current version: 2.0.0-beta.3.1 — development only.**
 
 ## Scope of this release
 
@@ -13,6 +13,10 @@ Universal self-hosted F-Droid repository updater by NyxorLabs.
 Alpha.2 adds stable release discovery through the GitHub API, bounded HTTPS downloads, optional GitHub API token, retry on transient network failures, rate-limit diagnostics, atomic staging, SHA-256 receipts and integrity-checked reuse. The token is never attached to APK downloads. SHA-256 from GitHub is checked when available; otherwise a local digest is recorded, not an upstream authenticity guarantee.
 
 Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. Alpha.5 adds per-app retention and explicit test-only cleanup. Alpha.6 adds a serial test-only scheduler, persistent status, structured logs and optional guarded cleanup. Alpha.7 adds offline migration audit, candidate regeneration using the original repository key and isolated localhost-only Nginx preview. Production cutover and scheduling are not enabled.
+
+## System package security updates
+
+Image construction upgrades the installed Debian packages before dependency installation. CI refreshes the base image and rebuilds the publish image without cached layers; fixable HIGH/CRITICAL vulnerabilities still block publication. Unfixed vulnerabilities remain visible in Trivy reports.
 
 ## Development
 
