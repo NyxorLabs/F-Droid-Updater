@@ -11,6 +11,7 @@ from .repository import DEFAULT_URL, RepositoryError, init_test, publish_test, p
 from .scheduler import SchedulerError, run_cycle, serve, read_status, healthy
 from .migration import audit, prepare, disjoint
 from .migrated import run_migrated_cycle
+from .cleanup import prune_migrated
 from .scheduler import serve_loop
 from .selection import SelectionError
 from .staging import stage
@@ -35,14 +36,14 @@ def main(argv=None):
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune"])
     args = parser.parse_args(argv)
     if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
         parser.error("--app is only valid for discover, stage, inspect or verify")
-    if args.apply and args.command != "prune-test":
-        parser.error("--apply is only valid for prune-test")
-    if args.auto_prune and args.command not in ("cycle-test", "serve-test"):
-        parser.error("--auto-prune is only valid for cycle-test or serve-test")
+    if args.apply and args.command not in ("prune-test", "migration-prune"):
+        parser.error("--apply is only valid for prune-test or migration-prune")
+    if args.auto_prune and args.command not in ("cycle-test", "serve-test", "migration-cycle", "migration-serve"):
+        parser.error("--auto-prune requires a scheduler command")
     if not 300 <= args.interval <= 604800:
         parser.error("--interval must be 300 to 604800 seconds")
     if args.command in ("status", "health"):
@@ -66,7 +67,7 @@ def main(argv=None):
         from functools import partial
         cycle = partial(run_migrated_cycle, args.config, args.legacy, args.migration_secrets,
                         args.migration_private, args.migration_public, args.staging,
-                        args.state, args.interval)
+                        args.state, args.interval, auto_prune=args.auto_prune)
         try:
             if args.command == "migration-cycle":
                 return 0 if cycle() else 1
@@ -79,6 +80,16 @@ def main(argv=None):
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.command == "migration-prune":
+        import json
+        try:
+            plan = prune_migrated(args.legacy, args.migration_secrets, args.migration_private,
+                                  args.migration_public, args.staging, apps, apply=args.apply)
+            print(json.dumps({"applied": args.apply, "directories": plan}, indent=2))
+            return 0
+        except (RepositoryError, VerificationError, OSError) as exc:
+            print(f"Cleanup: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command in ("migration-audit", "migration-prepare"):
         import json
         import tempfile

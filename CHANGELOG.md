@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-rc.1
+
+- Add dry-run migrated snapshot and proven expired staging cleanup, with explicit apply and scheduler opt-in. Preserve current, two backups and snapshots younger than 48 hours.
+- Refuse cleanup on unverified managed snapshots or publication floor mismatch.
+- Add explicit private-LAN production Compose override using the existing validated volumes and documented cutover/recovery procedure.
+- No automatic traffic switch; server rehearsal and cleanup verification remain required.
+
 ## 2.0.0-beta.4.1
 
 - Fix landing root routing: use an internal rewrite to a file served with root, avoiding Nginx appending index.html to a file alias.

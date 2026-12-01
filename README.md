@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-beta.4.1 — development only.**
+**Current version: 2.0.0-rc.1 — release candidate.**
 
 ## Scope of this release
 
@@ -131,6 +131,10 @@ Lagrange Reader uses the official van-geaux/lagrange-reader universal APK (com.v
     docker compose -f compose.migration.yml -f compose.migration.scheduler.yml run --rm updater --app com.vangeaux.lagrange inspect
 
 The output is an observed certificate fingerprint, not a trusted pin. Independently compare it with a trusted official APK (for example one already installed from the official developer). Only then configure signer_sha256 locally. v2rayNG requires its independently trusted GPG public key and primary fingerprint before the preview cycle can publish. Keep the existing apps.example.yml with local pins; do not overwrite it with the example. Download the web directory with the matching compose and nginx files. Do not switch production traffic yet.
+
+## RC.1 deployment and guarded cleanup
+
+See [production rehearsal](docs/DEPLOYMENT.md). Production is an explicit Compose override reusing the validated migration volumes, not a second updater. Keep the existing public URL and certificate. Cleanup is dry-run by default; opt in only after inspecting the plan. It retains the current snapshot, two newest backups and snapshots younger than 48 hours, and removes only complete old staged pairs evidenced by an expired signed snapshot. Unknown downloads, quarantine, private migration work, original backups and keys are retained. The standalone preview remains the default.
 
 ## Roadmap
 

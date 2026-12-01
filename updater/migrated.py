@@ -224,7 +224,7 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
 
 
 def run_migrated_cycle(config, source, secrets, private, public, staging, state,
-                       interval=21600, stop=None, client=None):
+                       interval=21600, stop=None, client=None, auto_prune=False):
     if type(interval) is not int or not 300 <= interval <= 604800:
         raise SchedulerError("Interval must be 300 to 604800 seconds")
     source, secrets, private, public, staging, state = disjoint(
@@ -248,12 +248,23 @@ def run_migrated_cycle(config, source, secrets, private, public, staging, state,
             apps = load_config(Path(config))
             report["publication"] = update_preview(source, secrets, private, public,
                                                     staging, apps, client, stop, on_app)
+            if auto_prune and not (stop and stop.is_set()):
+                from .cleanup import prune_migrated
+                report["cleanup"] = "running"
+                save()
+                plan = prune_migrated(source, secrets, private, public, staging, apps, apply=True)
+                report["cleanup"] = "completed"
+                report["removed_directories"] = len(plan)
             report["status"] = "success"
             report["last_success_at"] = int(time.time())
         except (ConfigError, RepositoryError, VerificationError, SchedulerError, OSError) as exc:
+            if report["cleanup"] == "running":
+                report["cleanup"] = "failed"
             report["status"] = "failed"
             report["error"] = "I/O error" if isinstance(exc, OSError) else str(exc)
         except Exception as exc:
+            if report["cleanup"] == "running":
+                report["cleanup"] = "failed"
             report["status"] = "failed"
             report["error"] = f"Unexpected {type(exc).__name__}"
         report["finished_at"] = int(time.time())
