@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-beta.1
+
+- Add an offline real signed APK integration gate to CI, covering staging, verification, downgrade rejection, retention, signed index reuse, legacy onboarding-file migration and failed migration rollback.
+- Keep Android framework fixture tooling out of the runtime image.
+- No production cutover or production scheduler enabled. Further migration integration and upstream verification policy work remain pending.
+
 ## 2.0.0-alpha.7.1
 
 - Handle signed legacy onboarding assets repo-link.txt and add-repo.png without treating them as Android APKs.

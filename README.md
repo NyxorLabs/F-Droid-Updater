@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-alpha.7.1 — development only.**
+**Current version: 2.0.0-beta.1 — development only.**
 
 ## Scope of this release
 
@@ -95,6 +95,10 @@ The default interval is 21600 seconds (6 hours), configurable using UPDATE_INTER
 ## Migration rehearsal (Alpha.7)
 
 See [the offline migration guide](docs/MIGRATION.md). Use a read-only legacy backup and separately mounted original signing credentials. The audit and preview do not alter the live repository. Do not change the production proxy until beta validation.
+
+## Beta.1 integration gate
+
+CI builds a separate test-only image with Debian Android framework resources, generates genuine APKs signed with an ephemeral fixture key, exercises staging, version policy, retention, signed index generation and reuse, and rehearses migration of signed legacy indexes including onboarding files. The integration container runs offline, with a read-only root and no production credentials. The additional Android framework resource package is not included in the published runtime. Unit tests remain in the test target. Beta.1 is an integration checkpoint, not a production cutover release; imported production history, upstream GPG policy compatibility and the live scheduler remain to be implemented.
 
 ## Roadmap
 

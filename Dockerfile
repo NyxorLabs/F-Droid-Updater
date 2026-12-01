@@ -18,9 +18,16 @@ COPY apps.example.yml ./
 COPY tests/ tests/
 RUN fdroid --version && apksigner version && aapt version && python3 -m unittest discover -s tests -v && python3 -m updater --config apps.example.yml validate
 
+FROM test AS integration
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends android-framework-res \
+    && rm -rf /var/lib/apt/lists/*
+COPY integration/ integration/
+USER 10001:10001
+
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.0.0-alpha.7.1"
+LABEL org.opencontainers.image.version="2.0.0-beta.1"
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["validate"]

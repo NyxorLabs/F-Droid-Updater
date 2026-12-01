@@ -1,0 +1,162 @@
+"""Offline end-to-end gate: genuine signed fixture APKs, no production secrets."""
+from dataclasses import replace
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+import yaml
+from PIL import Image
+
+from updater.apk import VerificationError, inspect_apk, verify_staged
+from updater.config import App
+from updater.github import Asset
+from updater.migration import audit, prepare, signed_json, inventory
+from updater.repository import (ALIAS, RepositoryError, command, create_key,
+    init_test, key_fingerprint, publish_test, prune_test, read_object)
+from updater.staging import sha256_file, stage
+
+
+PACKAGE = "com.nyxorlabs.fixture"
+URL = "https://example.invalid/fdroid/repo"
+PASSWORD = "fixture-only-not-a-real-secret"
+
+
+class LocalTransfer:
+    """Replace network transport only; exercise the real staging writer."""
+    def __init__(self, path):
+        self.path = path
+
+    def retry(self, action):
+        return action()
+
+    def transfer(self, asset, write):
+        with self.path.open("rb") as handle:
+            while chunk := handle.read(4096):
+                write(chunk)
+
+
+class SignedFlow(unittest.TestCase):
+    def make_apk(self, root, key, code):
+        work = root / f"build-{code}"
+        work.mkdir()
+        (work / "res" / "drawable").mkdir(parents=True)
+        Image.new("RGB", (48, 48), (35, 91, 135)).save(work / "res/drawable/icon.png")
+        (work / "AndroidManifest.xml").write_text(f"""
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+ package="{PACKAGE}" android:versionCode="{code}" android:versionName="1.0.{code}">
+ <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28"/>
+ <application android:hasCode="false" android:label="Fixture" android:icon="@drawable/icon"/>
+</manifest>
+""")
+        frameworks = list(Path("/usr/share/android-framework-res").rglob("framework-res.apk"))
+        self.assertEqual(len(frameworks), 1, "Expected Debian Android framework resources")
+        command(["aapt", "package", "-f", "-M", "AndroidManifest.xml", "-S", "res",
+                 "-I", str(frameworks[0]), "-F", "unsigned.apk"], work)
+        name = f"fixture-1.0.{code}.apk"
+        command(["apksigner", "sign", "--ks", str(key), "--ks-key-alias", "fixture",
+                 "--ks-pass", "env:FDROID_TEST_PASSWORD", "--key-pass", "env:FDROID_TEST_PASSWORD",
+                 "--out", name, "unsigned.apk"], work, PASSWORD)
+        return work / name
+
+    def test_signed_staging_retention_migration_and_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk_keys = root / "apk-key"
+            apk_keys.mkdir()
+            key = create_key(apk_keys, "fixture", PASSWORD)
+            signer = key_fingerprint(apk_keys, key, "fixture", PASSWORD)
+            app = App(PACKAGE, "example/fixture", r"fixture-1\.0\.[0-9]+\.apk", 2, signer)
+            staging = root / "staging"
+            test_root = root / "test-repo"
+            originals = {}
+            assets = {}
+            for code in (1, 2, 3):
+                apk = self.make_apk(root, key, code)
+                digest = sha256_file(apk)
+                asset = Asset(code, apk.name, apk.stat().st_size, digest, "",
+                              f"v1.0.{code}", app.repository)
+                path, received, reused = stage(staging, app, asset, LocalTransfer(apk))
+                self.assertFalse(reused)
+                self.assertEqual(received, digest)
+                info = verify_staged(staging, app, asset, path, received)
+                self.assertEqual(info.version_code, code)
+                self.assertEqual(info.signer_sha256, signer)
+                originals[code] = apk
+                assets[code] = (asset, path, digest)
+            # Exercise the actual reuse and rollback checks.
+            asset, path, digest = assets[3]
+            self.assertTrue(stage(staging, app, asset, LocalTransfer(originals[3]))[2])
+            with self.assertRaises(VerificationError):
+                verify_staged(staging, app, *assets[1])
+            # Rejected older APK remains quarantined and cannot affect publication.
+            fingerprint = init_test(test_root, URL)
+            self.assertNotEqual(fingerprint, signer)
+            current = publish_test(test_root, staging, [app])
+            previous = current.readlink()
+            self.assertEqual({p.name for p in current.glob("*.apk")},
+                             {f"{PACKAGE}_2.apk", f"{PACKAGE}_3.apk"})
+            self.assertEqual(sha256_file(current / f"{PACKAGE}_3.apk"),
+                             sha256_file(originals[3]))
+            self.assertEqual(publish_test(test_root, staging, [app], skip_unchanged=True).readlink(),
+                             previous)
+            self.assertEqual(prune_test(test_root, staging, [app]), [])
+            # Copy the generated repository into a legacy fixture, then reproduce
+            # old fdroidserver behavior with two indexed onboarding files.
+            legacy = root / "legacy"
+            legacy.mkdir()
+            shutil.copytree(current, legacy / "repo")
+            snapshot = current.resolve().parent
+            shutil.copytree(snapshot / "metadata", legacy / "metadata")
+            shutil.copyfile(snapshot / "icon.png", legacy / "icon.png")
+            signing = test_root / "signing"
+            password = read_object(signing / "credentials.json")["password"]
+            secrets = root / "migration-secrets"
+            secrets.mkdir()
+            shutil.copyfile(signing / "keystore.p12", secrets / "repo.keystore")
+            (secrets / "migration.json").write_text(json.dumps({
+                "fingerprint": fingerprint, "repo_url": URL, "alias": ALIAS,
+                "store_password": password, "key_password": password}))
+            (legacy / "repo" / "repo-link.txt").write_text(URL + "?fingerprint=" + fingerprint)
+            Image.new("RGB", (64, 64), (255, 255, 255)).save(legacy / "repo" / "add-repo.png")
+            config = {"repo_url": URL, "repo_name": "Legacy fixture",
+                      "repo_description": "Offline fixture", "repo_icon": "icon.png",
+                      "archive_older": 0, "keystore": str(secrets / "repo.keystore"),
+                      "repo_keyalias": ALIAS, "keystorepass": password, "keypass": password,
+                      "aapt": "/usr/bin/aapt", "apksigner": "/usr/bin/apksigner",
+                      "jarsigner": "/usr/bin/jarsigner", "keytool": "/usr/bin/keytool"}
+            (legacy / "config.yml").write_text(yaml.safe_dump(config))
+            (legacy / "config.yml").chmod(0o600)
+            command(["fdroid", "update", "--create-metadata"], legacy)
+            (legacy / "config.yml").unlink()
+            # Run the real migration reader, signer verification and generator.
+            work = root / "audit"
+            work.mkdir()
+            report, expected, _ = audit(legacy, secrets, [app], work, require_pins=True)
+            self.assertEqual(report["applications"][PACKAGE]["versions"], 2)
+            self.assertEqual(report["applications"][PACKAGE]["max_version_code"], 3)
+            self.assertEqual(report["fingerprint"], fingerprint)
+            self.assertEqual(set(report["public_helpers"]), {"repo-link.txt", "add-repo.png"})
+            public, private = root / "public", root / "private"
+            result = prepare(legacy, secrets, private, public, [app])
+            self.assertEqual(result, report)
+            exported = public / "current"
+            old_link = exported.readlink()
+            self.assertEqual(inventory(signed_json(exported / "index-v1.jar", fingerprint,
+                                                   deprecated=True), URL), expected)
+            for name in ("repo-link.txt", "add-repo.png"):
+                self.assertEqual(sha256_file(exported / name), sha256_file(legacy / "repo" / name))
+            for forbidden in ("config.yml", "repo.keystore", "migration.json"):
+                self.assertFalse((exported / forbidden).exists())
+            # Wrong app pin and changed bytes must preserve the previous export.
+            with self.assertRaises(VerificationError):
+                prepare(legacy, secrets, private, public, [replace(app, signer_sha256="a"*64)])
+            self.assertEqual(exported.readlink(), old_link)
+            (legacy / "repo" / f"{PACKAGE}_3.apk").write_bytes(b"tampered")
+            with self.assertRaises(RepositoryError):
+                prepare(legacy, secrets, private, public, [app])
+            self.assertEqual(exported.readlink(), old_link)
+            self.assertEqual(sha256_file(exported / f"{PACKAGE}_3.apk"),
+                             sha256_file(originals[3]))
