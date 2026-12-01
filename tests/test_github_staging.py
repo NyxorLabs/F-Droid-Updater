@@ -1,0 +1,148 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request
+
+from updater.config import load_config
+from updater.github import GitHub, SafeRedirect, TransferError, Asset
+from updater.staging import stage
+
+APP = load_config(Path(__file__).resolve().parents[1] / "apps.example.yml")[1]
+DATA = b"example apk payload"
+DIGEST = hashlib.sha256(DATA).hexdigest()
+
+
+class Response(io.BytesIO):
+    status = 200
+
+    def __init__(self, body, headers=None):
+        super().__init__(body)
+        self.headers = headers or {}
+
+
+class Opener:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    def open(self, request, timeout):
+        self.requests.append(request)
+        result = self.responses.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def release(**changes):
+    asset = dict(id=17, name="Lagrange-2.2.0.apk", size=len(DATA),
+                 digest="sha256:" + DIGEST, state="uploaded")
+    asset.update(changes)
+    return Response(json.dumps(dict(draft=False, prerelease=False,
+                                    tag_name="v2.2.0", assets=[asset])).encode())
+
+
+def client(api=None, downloads=None):
+    return GitHub(token="test-token", api_opener=api, download_opener=downloads,
+                  sleep=lambda _: None)
+
+
+def asset(digest=DIGEST):
+    return Asset(17, "Lagrange-2.2.0.apk", len(DATA), digest,
+                 "https://github.com/van-geaux/lagrange-reader/releases/download/v2.2.0/Lagrange-2.2.0.apk",
+                 "v2.2.0", APP.repository)
+
+
+class GitHubTests(unittest.TestCase):
+    def test_discovery_and_token_isolation(self):
+        api = Opener(release(browser_download_url="https://evil.invalid"))
+        downloads = Opener(Response(DATA))
+        github = client(api, downloads)
+        selected = github.latest(APP)
+        self.assertEqual(selected, asset())
+        self.assertEqual(api.requests[0].get_header("Authorization"), "Bearer test-token")
+        chunks = []
+        github.transfer(selected, chunks.append)
+        self.assertEqual(b"".join(chunks), DATA)
+        self.assertIsNone(downloads.requests[0].get_header("Authorization"))
+
+    def test_missing_digest(self):
+        self.assertIsNone(client(Opener(release(digest=None))).latest(APP).digest)
+
+    def test_bad_metadata(self):
+        for changes in (dict(size=0), dict(size=True), dict(digest="md5:bad"),
+                        dict(id=False), dict(state="new")):
+            with self.subTest(changes=changes), self.assertRaises(TransferError):
+                client(Opener(release(**changes))).latest(APP)
+
+    def test_retry_server_error(self):
+        error = HTTPError("https://api.github.com", 503, "", {}, io.BytesIO())
+        api = Opener(error, release())
+        self.assertEqual(client(api).latest(APP), asset())
+        self.assertEqual(len(api.requests), 2)
+
+    def test_rate_limit_stops(self):
+        error = HTTPError("https://api.github.com", 403, "",
+                          {"X-RateLimit-Remaining": "0"}, io.BytesIO())
+        api = Opener(error)
+        with self.assertRaisesRegex(TransferError, "rate limit"):
+            client(api).latest(APP)
+        self.assertEqual(len(api.requests), 1)
+
+    def test_redirect_rejects_untrusted_hosts(self):
+        redirect = SafeRedirect({"github.com"})
+        for url in ["http://github.com/file", "https://evil.invalid/file",
+                    "https://github.com:444/file", "https://user@github.com/file"]:
+            with self.subTest(url=url), self.assertRaises(TransferError):
+                redirect.redirect_request(Request("https://github.com/a"), None,
+                                          302, "", {}, url)
+
+    def test_bad_length(self):
+        for response in (Response(DATA[:-1]), Response(DATA + b"x"),
+                         Response(DATA, {"Content-Length": "1"})):
+            with self.assertRaises(TransferError):
+                client(downloads=Opener(response)).transfer(asset(), lambda _: None)
+
+
+class StagingTests(unittest.TestCase):
+    def test_stage_reuse_and_repair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Opener(Response(DATA), Response(DATA))
+            github = client(downloads=downloads)
+            path, digest, reused = stage(tmp, APP, asset(), github)
+            self.assertEqual((digest, reused), (DIGEST, False))
+            self.assertEqual(path.read_bytes(), DATA)
+            self.assertTrue(stage(tmp, APP, asset(), github)[2])
+            self.assertEqual(len(downloads.requests), 1)
+            path.write_bytes(b"x" * len(DATA))
+            self.assertFalse(stage(tmp, APP, asset(), github)[2])
+            self.assertEqual(path.read_bytes(), DATA)
+            self.assertEqual(len(downloads.requests), 2)
+            receipt = json.loads((path.parent / "receipt.json").read_text())
+            self.assertFalse(receipt["apk_signature_verified"])
+
+    def test_digest_mismatch_and_short_download_leave_no_apk(self):
+        for data in (b"x" * len(DATA), DATA[:-1]):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(TransferError):
+                    stage(tmp, APP, asset(), client(downloads=Opener(Response(data))))
+                self.assertEqual(list(Path(tmp).rglob("*.apk")), [])
+                self.assertEqual(list(Path(tmp).rglob(".download-*")), [])
+
+    def test_without_upstream_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, digest, _ = stage(tmp, APP, asset(None),
+                                    client(downloads=Opener(Response(DATA))))
+            self.assertEqual(digest, DIGEST)
+            self.assertIsNone(json.loads((path.parent / "receipt.json").read_text())["upstream_sha256"])
+
+    def test_changed_release_digest_does_not_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github = client(downloads=Opener(Response(DATA), Response(DATA)))
+            stage(tmp, APP, asset(), github)
+            with self.assertRaises(TransferError):
+                stage(tmp, APP, asset("0" * 64), github)
+            self.assertEqual(len(github.downloads.requests), 2)

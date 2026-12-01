@@ -1,0 +1,156 @@
+"""GitHub release discovery and bounded HTTPS transfers."""
+from dataclasses import dataclass
+import http.client
+import json
+import re
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from .selection import select_asset
+
+MAX_APK_BYTES = 2 * 1024**3
+MAX_JSON_BYTES = 8 * 1024**2
+CHUNK = 1024 * 1024
+
+
+class TransferError(RuntimeError):
+    """Safe diagnostic without URLs, response bodies or credentials."""
+
+
+def allowed_url(url, hosts):
+    try:
+        parts = urlsplit(url)
+        return (parts.scheme == "https" and parts.hostname in hosts
+                and parts.port in (None, 443) and parts.username is None
+                and parts.password is None and not parts.fragment)
+    except (ValueError, TypeError):
+        return False
+
+
+class SafeRedirect(HTTPRedirectHandler):
+    def __init__(self, hosts):
+        self.hosts = hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed_url(newurl, self.hosts):
+            raise TransferError("Rejected redirect outside approved HTTPS hosts")
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            redirected.remove_header("Authorization")
+            redirected.remove_header("Cookie")
+        return redirected
+
+
+@dataclass(frozen=True)
+class Asset:
+    id: int
+    name: str
+    size: int
+    digest: str | None
+    url: str
+    tag: str
+    repository: str
+
+
+class GitHub:
+    def __init__(self, token=None, timeout=30, attempts=3, sleep=time.sleep,
+                 api_opener=None, download_opener=None):
+        self.token = token
+        self.timeout = timeout
+        self.attempts = attempts
+        self.sleep = sleep
+        self.api = api_opener or build_opener(SafeRedirect({"api.github.com"}))
+        self.downloads = download_opener or build_opener(SafeRedirect({
+            "github.com", "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com", "github-releases.githubusercontent.com"
+        }))
+
+    def retry(self, action):
+        for attempt in range(self.attempts):
+            delay = 2 ** attempt
+            try:
+                return action()
+            except HTTPError as exc:
+                code = exc.code
+                limited = code == 429 or (code == 403 and (
+                    exc.headers.get("X-RateLimit-Remaining") == "0"
+                    or exc.headers.get("Retry-After") is not None))
+                retry_after = exc.headers.get("Retry-After", "")
+                exc.close()
+                if limited:
+                    # Do not hammer exhausted GitHub quotas; the caller can retry later.
+                    suffix = f"; retry after {retry_after} seconds" if retry_after.isdigit() else ""
+                    raise TransferError("GitHub rate limit reached" + suffix) from None
+                if code not in (408, 500, 502, 503, 504):
+                    raise TransferError(f"GitHub HTTP {code}") from None
+                failure = f"GitHub HTTP {code}"
+            except (URLError, OSError, http.client.HTTPException):
+                failure = "Network or I/O error"
+            if attempt + 1 == self.attempts:
+                raise TransferError(f"{failure} after {self.attempts} attempts") from None
+            self.sleep(delay)
+        raise TransferError("No transfer attempts configured")
+
+    def latest(self, app):
+        url = f"https://api.github.com/repos/{app.repository}/releases/latest"
+
+        def request():
+            req = Request(url, headers={
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "NyxorLabs-F-Droid-Updater",
+            })
+            if self.token:
+                req.add_unredirected_header("Authorization", f"Bearer {self.token}")
+            with self.api.open(req, timeout=self.timeout) as response:
+                raw = response.read(MAX_JSON_BYTES + 1)
+            if len(raw) > MAX_JSON_BYTES:
+                raise TransferError("GitHub response too large")
+            try:
+                release = json.loads(raw)
+            except (ValueError, UnicodeError):
+                raise TransferError("Invalid GitHub release JSON") from None
+            if not isinstance(release, dict):
+                raise TransferError("Invalid GitHub release object")
+            return release
+
+        release = self.retry(request)
+        asset = select_asset(app, release)
+        tag = release.get("tag_name")
+        name, size, asset_id = asset["name"], asset.get("size"), asset.get("id")
+        if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}", tag):
+            raise TransferError("Unsupported release tag")
+        if type(size) is not int or not 0 < size <= MAX_APK_BYTES:
+            raise TransferError("Invalid or oversized APK")
+        if type(asset_id) is not int or asset_id <= 0 or asset.get("state") != "uploaded":
+            raise TransferError("Invalid or incomplete release asset")
+        digest = asset.get("digest")
+        if digest is not None and (not isinstance(digest, str)
+                                   or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)):
+            raise TransferError("Unsupported asset digest")
+        # Construct rather than trust a URL supplied in JSON. No API token on APK requests.
+        url = f"https://github.com/{app.repository}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
+        return Asset(asset_id, name, size, digest[7:].lower() if digest else None,
+                     url, tag, app.repository)
+
+    def transfer(self, asset, write):
+        if not allowed_url(asset.url, {"github.com"}):
+            raise TransferError("Invalid APK download URL")
+        req = Request(asset.url, headers={"User-Agent": "NyxorLabs-F-Droid-Updater",
+                                         "Accept-Encoding": "identity"})
+        with self.downloads.open(req, timeout=self.timeout) as response:
+            if response.status != 200:
+                raise TransferError("Unexpected APK response status")
+            length = response.headers.get("Content-Length")
+            if length is not None and (not length.isdecimal() or int(length) != asset.size):
+                raise TransferError("APK Content-Length mismatch")
+            total = 0
+            while chunk := response.read(CHUNK):
+                total += len(chunk)
+                if total > asset.size:
+                    raise TransferError("APK exceeds expected size")
+                write(chunk)
+            if total != asset.size:
+                raise TransferError("Incomplete APK download")

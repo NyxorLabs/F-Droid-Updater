@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-alpha.2
+
+- Discover stable releases using GitHub API with optional token.
+- Stage APKs using bounded HTTPS transfers, safe redirects, transient retries and size/digest checks.
+- Record SHA-256 receipts and rehash existing files before reuse.
+- Add isolated staging volume and offline mocked regression tests.
+- No package/signature verification, publication or migration yet.
+
 ## 2.0.0-alpha.1
 
 - Initialize project, strict configuration and stable APK asset selection.

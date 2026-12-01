@@ -1,12 +1,13 @@
-# Alpha.1 is intentionally a one-shot validation container, not a production updater.
+# Development only. Never expose staging to the F-Droid web server.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.1
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.2
     command: ["--config", "/config/apps.yml", "validate"]
     read_only: true
-    network_mode: none
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes:
       - type: bind
         source: ./apps.example.yml
@@ -14,3 +15,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - staging:/staging
+volumes:
+  staging:
