@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.4
+
+- Restore the repository landing route with responsive local assets, connection link, QR code and index-derived app catalog.
+- Add strict single-app inspection via --app, preserving explicit signer trust requirements for official Lagrange Reader.
+- Extend real APK integration to cover adding a second app, unpinned app skipping and original bytes preservation.
+- Test landing routing, safe catalog paths, and connection URL validation in CI. No production cutover or automatic trust of new signers.
+
 ## 2.0.0-beta.3.1
 
 - Refresh all installed Debian packages during image construction, including inherited libraries such as libzstd1 (CVE-2026-124851).

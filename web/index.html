@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>F-Droid — репозиторий приложений</title>
+  <link rel="stylesheet" href="/assets/repository.css">
+  <script defer src="/assets/repository.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">F-Droid • NyxorLabs</p>
+      <h1 id="repo-title">Репозиторий приложений</h1>
+      <p id="repo-description">Оригинальные APK с подписями разработчиков.</p>
+    </header>
+    <section class="panel" aria-labelledby="connect-title">
+      <h2 id="connect-title">Подключить репозиторий</h2>
+      <p>Откройте ссылку в F-Droid или отсканируйте QR-код.</p>
+      <div id="connect" hidden>
+        <div class="connect-grid">
+          <div>
+            <a class="button" id="open-repo">Открыть в F-Droid</a>
+            <label for="repo-link">Адрес с отпечатком ключа</label>
+            <input id="repo-link" readonly spellcheck="false">
+            <button type="button" id="copy-link">Копировать ссылку</button>
+            <p id="copy-status" role="status"></p>
+          </div>
+          <img id="repo-qr" width="160" height="160" alt="QR-код подключения к репозиторию" hidden>
+        </div>
+      </div>
+      <p id="connect-status" role="status">Загрузка адреса…</p>
+      <p class="muted"><a href="https://f-droid.org/">Скачать клиент F-Droid</a></p>
+    </section>
+    <section aria-labelledby="apps-title">
+      <h2 id="apps-title">Приложения</h2>
+      <p id="catalog-status" role="status">Загрузка каталога…</p>
+      <div id="catalog" class="catalog"></div>
+    </section>
+    <footer>APK не переподписываются. Индексы подписаны ключом репозитория.
+      <br><a href="/fdroid/repo/index-v2.json">Индекс F-Droid</a> ·
+      <a href="https://github.com/NyxorLabs/F-Droid-Updater">F-Droid Updater</a>
+    </footer>
+  </main>
+</body>
+</html>

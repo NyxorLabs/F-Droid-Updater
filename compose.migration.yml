@@ -2,7 +2,7 @@
 name: fdroid-migration
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-beta.3.1
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-beta.4
     command: ["migration-audit"]
     read_only: true
     network_mode: none
@@ -41,6 +41,7 @@ services:
       - "127.0.0.1:${MIGRATION_PREVIEW_PORT:-8789}:8080"
     volumes:
       - migration-public:/srv/fdroid:ro
+      - ./web:/srv/landing:ro
       - ./nginx/migration.conf:/etc/nginx/conf.d/default.conf:ro
 volumes:
   migration-private:

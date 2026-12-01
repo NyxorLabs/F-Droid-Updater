@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-beta.3.1 — development only.**
+**Current version: 2.0.0-beta.4 — development only.**
 
 ## Scope of this release
 
@@ -121,6 +121,16 @@ The override enables network access and scheduling; without it the migration sta
 New or downloaded v2rayNG APKs require a detached OpenPGP signature in addition to the pinned Android signing certificate. Configure the independently trusted **primary** GPG fingerprint (uppercase) in the app's gpg_fingerprint field, and export only the corresponding public key to secrets/migration/upstream/com.v2ray.ang.fdroid.asc. Never trust a new public key merely because it appears in a release. The offline migration audit does not retroactively require detached signatures of old APKs already verified by the original signed repository. Other apps use Android signing unless an explicit GPG fingerprint is configured. Test-only scheduler paths are not production publishing paths.
 
 CI runs real ephemeral GPG signature tests and scans the exact runtime image before publication with a SHA-256-pinned official Trivy release. HIGH/CRITICAL vulnerabilities are reported; fixable HIGH/CRITICAL findings or scanner failure block publishing. Unfixed vulnerabilities are not treated as resolved. No production proxy changes are included.
+
+## Beta.4 repository landing and official Lagrange Reader
+
+The localhost preview now serves a responsive landing page at / and /fdroid/, with a repository connection link, QR code, signed-index-derived app catalog and APK download links. The browser does not independently verify F-Droid signatures: the publisher verifies the signed snapshot before serving it. The page uses local static assets, text-only rendering of index metadata, validated APK paths and a restrictive Content Security Policy. The old public landing design is replaced, not copied.
+
+Lagrange Reader uses the official van-geaux/lagrange-reader universal APK (com.vangeaux.lagrange), not a localization fork. Inspect only that app with the network-enabled preview override:
+
+    docker compose -f compose.migration.yml -f compose.migration.scheduler.yml run --rm updater --app com.vangeaux.lagrange inspect
+
+The output is an observed certificate fingerprint, not a trusted pin. Independently compare it with a trusted official APK (for example one already installed from the official developer). Only then configure signer_sha256 locally. v2rayNG requires its independently trusted GPG public key and primary fingerprint before the preview cycle can publish. Keep the existing apps.example.yml with local pins; do not overwrite it with the example. Download the web directory with the matching compose and nginx files. Do not switch production traffic yet.
 
 ## Roadmap
 

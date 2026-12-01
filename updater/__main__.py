@@ -23,6 +23,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION.read_text().strip())
     parser.add_argument("--config", type=Path, default=Path("/config/apps.yml"))
+    parser.add_argument("--app", help="Select one configured app for discovery, staging or inspection")
     parser.add_argument("--staging", type=Path, default=Path("/staging"))
     parser.add_argument("--test-root", type=Path, default=Path("/fdroid-test"))
     parser.add_argument("--test-url", default=DEFAULT_URL)
@@ -36,6 +37,8 @@ def main(argv=None):
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
     parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve"])
     args = parser.parse_args(argv)
+    if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
+        parser.error("--app is only valid for discover, stage, inspect or verify")
     if args.apply and args.command != "prune-test":
         parser.error("--apply is only valid for prune-test")
     if args.auto_prune and args.command not in ("cycle-test", "serve-test"):
@@ -115,6 +118,11 @@ def main(argv=None):
         except (RepositoryError, VerificationError, OSError) as exc:
             print(f"Test repository: {exc}", file=sys.stderr)
             return 1
+    if args.app:
+        apps = tuple(app for app in apps if app.id == args.app)
+        if not apps:
+            print("Unknown configured application ID", file=sys.stderr)
+            return 2
     client = GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
     failed = False
     for app in apps:

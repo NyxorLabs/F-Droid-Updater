@@ -40,14 +40,14 @@ class LocalTransfer:
 
 
 class SignedFlow(unittest.TestCase):
-    def make_apk(self, root, key, code):
-        work = root / f"build-{code}"
+    def make_apk(self, root, key, code, package=PACKAGE):
+        work = root / f"build-{package}-{code}"
         work.mkdir()
         (work / "res" / "drawable").mkdir(parents=True)
         Image.new("RGB", (48, 48), (35, 91, 135)).save(work / "res/drawable/icon.png")
         (work / "AndroidManifest.xml").write_text(f"""
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
- package="{PACKAGE}" android:versionCode="{code}" android:versionName="1.0.{code}">
+ package="{package}" android:versionCode="{code}" android:versionName="1.0.{code}">
  <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28"/>
  <application android:hasCode="false" android:label="Fixture" android:icon="@drawable/icon"/>
 </manifest>
@@ -56,7 +56,7 @@ class SignedFlow(unittest.TestCase):
         self.assertEqual(len(frameworks), 1, "Expected Debian Android framework resources")
         command(["aapt", "package", "-f", "-M", "AndroidManifest.xml", "-S", "res",
                  "-I", str(frameworks[0]), "-F", "unsigned.apk"], work)
-        name = f"fixture-1.0.{code}.apk"
+        name = f"fixture-1.0.{code}.apk" if package == PACKAGE else f"second-1.0.{code}.apk"
         command(["apksigner", "sign", "--ks", str(key), "--ks-key-alias", "fixture",
                  "--ks-pass", "env:FDROID_TEST_PASSWORD", "--key-pass", "env:FDROID_TEST_PASSWORD",
                  "--out", name, "unsigned.apk"], work, PASSWORD)
@@ -197,3 +197,39 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(exported.readlink(), old_link)
             self.assertEqual(sha256_file(exported / f"{PACKAGE}_3.apk"),
                              sha256_file(originals[3]))
+
+
+            # Restore the deliberately corrupted legacy fixture, then prove a
+            # second independently pinned app joins the existing signed catalog.
+            shutil.copyfile(originals[3], legacy / "repo" / f"{PACKAGE}_3.apk")
+            second_id = "com.nyxorlabs.second"
+            second = App(second_id, "example/second", r"second-1\.0\.[0-9]+\.apk", 3, signer)
+            second_apk = self.make_apk(root, key, 1, package=second_id)
+            second_asset = Asset(101, second_apk.name, second_apk.stat().st_size,
+                                 sha256_file(second_apk), "", "v1.0.1", second.repository)
+            first_client = client_for(4, new_apk)
+
+            class MultiClient:
+                def latest(self, selected):
+                    return first_client.asset if selected.id == PACKAGE else second_asset
+
+                def retry(self, action):
+                    return action()
+
+                def transfer(self, asset, write):
+                    path = new_apk if asset.repository == app.repository else second_apk
+                    LocalTransfer(path).transfer(asset, write)
+
+            observed = {}
+            self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
+                                            [app, replace(second, signer_sha256=None)],
+                                            MultiClient(), on_app=lambda p, v: observed.update({p: v})),
+                             "unchanged")
+            self.assertEqual(observed[second_id]["status"], "disabled_unpinned")
+            self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
+                                            [app, second], MultiClient()), "published")
+            latest = inventory(signed_json(exported / "index-v1.jar", fingerprint,
+                                           deprecated=True), URL)
+            self.assertEqual(set(latest), {PACKAGE, second_id})
+            self.assertEqual(sha256_file(exported / second_apk.name), sha256_file(second_apk))
+            self.assertEqual(sha256_file(exported / new_apk.name), sha256_file(new_apk))
