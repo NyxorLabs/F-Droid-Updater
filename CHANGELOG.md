@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-alpha.3
+
+- Inspect signatures and Android metadata with apksigner and aapt.
+- Require explicit trusted certificate pins; reject package mismatch, downgrade and same-version replacements.
+- Persist verification decisions and logically quarantine rejected APKs in private staging.
+- Add nine regression tests; no production publication or migration yet.
+
 ## 2.0.0-alpha.2
 
 - Discover stable releases using GitHub API with optional token.

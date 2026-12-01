@@ -1,0 +1,94 @@
+from dataclasses import replace
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from updater.apk import ApkInfo, VerificationError, inspect_apk, validate_policy, verify_staged
+from updater.config import load_config
+from updater.github import Asset
+
+APP = load_config(Path(__file__).resolve().parents[1] / "apps.example.yml")[1]
+SIGNER = "a" * 64
+APP = replace(APP, signer_sha256=SIGNER)
+INFO = ApkInfo(APP.id, 32, "2.2.0", SIGNER)
+DATA = b"fixture apk bytes"
+DIGEST = hashlib.sha256(DATA).hexdigest()
+
+
+def runner(args):
+    if args[0] == "apksigner":
+        return f"Verifies\nSigner #1 certificate SHA-256 digest: {SIGNER}\n"
+    return f"package: name='{APP.id}' versionCode='32' versionName='2.2.0' platformBuildVersionName='16'\n"
+
+
+class ApkTests(unittest.TestCase):
+    def test_metadata(self):
+        self.assertEqual(inspect_apk("sample.apk", runner), INFO)
+
+    def test_multiple_signers(self):
+        def multi(args):
+            return runner(args) + f"Signer #2 certificate SHA-256 digest: {SIGNER}\n"
+        with self.assertRaises(VerificationError):
+            inspect_apk("sample.apk", multi)
+
+    def test_tool_failure(self):
+        def fail(args):
+            raise VerificationError("bad signature")
+        with self.assertRaisesRegex(VerificationError, "bad signature"):
+            inspect_apk("sample.apk", fail)
+
+    def test_missing_metadata(self):
+        with self.assertRaises(VerificationError):
+            inspect_apk("sample.apk", lambda args: runner(args) if args[0] == "apksigner" else "")
+
+    def test_policy_rejects_wrong_package_unpinned_and_wrong_signer(self):
+        for app, info in [(APP, replace(INFO, package="other.app")),
+                          (replace(APP, signer_sha256=None), INFO),
+                          (APP, replace(INFO, signer_sha256="b" * 64))]:
+            with self.subTest(app=app, info=info), self.assertRaises(VerificationError):
+                validate_policy(app, info, DIGEST)
+
+    def test_policy_rollback_and_same_version_replacement(self):
+        previous = dict(package=APP.id, signer_sha256=SIGNER, version_code=32, sha256=DIGEST)
+        validate_policy(APP, INFO, DIGEST, previous)
+        validate_policy(APP, replace(INFO, version_code=33), "b" * 64, previous)
+        for info, digest in [(replace(INFO, version_code=31), DIGEST), (INFO, "b" * 64)]:
+            with self.assertRaises(VerificationError):
+                validate_policy(APP, info, digest, previous)
+
+    def test_invalid_ledger(self):
+        with self.assertRaises(VerificationError):
+            validate_policy(APP, INFO, DIGEST, {"version_code": 32})
+
+    def test_persistent_decisions_and_quarantine(self):
+        asset = Asset(1, "Lagrange-2.2.0.apk", len(DATA), DIGEST, "", "v2.2.0", APP.repository)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / APP.id / "1"
+            directory.mkdir(parents=True)
+            path = directory / asset.name
+            path.write_bytes(DATA)
+            self.assertEqual(verify_staged(root, APP, asset, path, DIGEST, runner), INFO)
+            ledger = root / APP.id / "accepted.json"
+            previous = ledger.read_bytes()
+            self.assertEqual(json.loads(previous)["version_code"], 32)
+            self.assertEqual(json.loads((directory / "verification.json").read_text())["status"], "accepted")
+            with self.assertRaises(VerificationError):
+                verify_staged(root, replace(APP, signer_sha256="b" * 64), asset, path, DIGEST, runner)
+            self.assertEqual(json.loads((directory / "verification.json").read_text())["status"], "quarantined")
+            self.assertEqual(ledger.read_bytes(), previous)
+            self.assertEqual(path.read_bytes(), DATA)
+
+    def test_tampering_rejected(self):
+        asset = Asset(1, "Lagrange-2.2.0.apk", len(DATA), DIGEST, "", "v2.2.0", APP.repository)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / APP.id / "1"
+            directory.mkdir(parents=True)
+            path = directory / asset.name
+            path.write_bytes(b"x" * len(DATA))
+            with self.assertRaises(VerificationError):
+                verify_staged(root, APP, asset, path, DIGEST, runner)
+            self.assertFalse((root / APP.id / "accepted.json").exists())

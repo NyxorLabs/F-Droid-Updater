@@ -16,6 +16,7 @@ class App:
     repository: str
     asset_pattern: str
     keep_versions: int
+    signer_sha256: str | None = None
 
 
 def load_config(path: Path) -> tuple[App, ...]:
@@ -31,9 +32,9 @@ def load_config(path: Path) -> tuple[App, ...]:
     result = []
     ids = set()
     for index, raw in enumerate(data["apps"], 1):
-        if not isinstance(raw, dict) or set(raw) != {
-            "id", "repository", "asset_pattern", "keep_versions"
-        }:
+        if (not isinstance(raw, dict)
+                or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -54,6 +55,9 @@ def load_config(path: Path) -> tuple[App, ...]:
             raise ConfigError(f"App {index}: invalid regular expression") from exc
         if type(app.keep_versions) is not int or not 1 <= app.keep_versions <= 100:
             raise ConfigError(f"App {index}: keep_versions must be an integer from 1 to 100")
+        if app.signer_sha256 is not None and (not isinstance(app.signer_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", app.signer_sha256)):
+            raise ConfigError(f"App {index}: signer_sha256 must be 64 lowercase hex characters")
         ids.add(app.id)
         result.append(app)
     return tuple(result)
