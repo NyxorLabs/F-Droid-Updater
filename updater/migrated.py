@@ -11,6 +11,7 @@ import uuid
 from .apk import atomic_json, inspect_apk, validate_policy, VerificationError
 from .config import ConfigError, load_config
 from .github import GitHub, TransferError
+from .upstream import verify_release
 from .migration import (audit, credentials, disjoint, export_public, generate,
                         inventory, public_asset, safe_copy_tree, signed_json)
 from .repository import RepositoryError, locked, read_object, verify_index
@@ -145,6 +146,7 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                 try:
                     asset = github.latest(app)
                     path, digest, _ = stage(staging, app, asset, github)
+                    gpg_status = verify_release(app, asset, path, digest, github, secrets / "upstream")
                     versions = expected.setdefault(app.id, {})
                     record, status = select_update(app, versions, asset, path, digest)
                     if record is not None:
@@ -152,7 +154,7 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                         paths[digest] = path
                         expected[app.id] = retained(versions, app.keep_versions)
                     # Preserve all legacy history until a genuine newer release.
-                    on_app(app.id, {"status": status, "tag": asset.tag,
+                    on_app(app.id, {"status": status, "tag": asset.tag, "upstream_gpg": gpg_status,
                                    "version_code": max(v[3] for v in expected[app.id].values())})
                 except (SelectionError, TransferError, VerificationError, OSError) as exc:
                     failures = True

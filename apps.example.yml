@@ -6,6 +6,8 @@ apps:
     keep_versions: 6
     # Set from an independently trusted APK; null blocks verification.
     signer_sha256: null
+    # Required for v2rayNG updates: independently trusted uppercase GPG fingerprint.
+    gpg_fingerprint: null
   - id: com.vangeaux.lagrange
     repository: van-geaux/lagrange-reader
     asset_pattern: '^Lagrange-[0-9]+\.[0-9]+\.[0-9]+\.apk$'

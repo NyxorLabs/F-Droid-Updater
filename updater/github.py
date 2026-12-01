@@ -154,3 +154,23 @@ class GitHub:
                 write(chunk)
             if total != asset.size:
                 raise TransferError("Incomplete APK download")
+
+
+    def detached_signature(self, asset):
+        # The APK URL was constructed from the selected repository, release tag
+        # and asset name. Never use a signature URL supplied by release text.
+        if not allowed_url(asset.url, {"github.com"}) or not asset.name.endswith(".apk"):
+            raise TransferError("Invalid detached signature source")
+        limit = 65536
+        url = asset.url + ".sig"
+        def request():
+            req = Request(url, headers={"User-Agent": "NyxorLabs-F-Droid-Updater",
+                                        "Accept-Encoding": "identity"})
+            with self.downloads.open(req, timeout=self.timeout) as response:
+                if response.status != 200:
+                    raise TransferError("Unexpected detached signature response")
+                raw = response.read(limit + 1)
+                if not 0 < len(raw) <= limit:
+                    raise TransferError("Invalid or oversized detached signature")
+                return raw
+        return self.retry(request)

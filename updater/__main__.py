@@ -14,6 +14,7 @@ from .migrated import run_migrated_cycle
 from .scheduler import serve_loop
 from .selection import SelectionError
 from .staging import stage
+from .upstream import verify_release
 
 VERSION = Path(__file__).resolve().parents[1] / "VERSION"
 
@@ -130,6 +131,7 @@ def main(argv=None):
                     print(f"  {info.package} version={info.version_name} code={info.version_code}")
                     print(f"  Observed signer SHA-256: {info.signer_sha256} (NOT trusted automatically)")
                 elif args.command == "verify":
+                    verify_release(app, asset, path, digest, client, args.migration_secrets / "upstream")
                     info = verify_staged(args.staging, app, asset, path, digest)
                     print(f"  Accepted: {info.package} versionCode={info.version_code}; not published")
         except (SelectionError, TransferError, VerificationError, OSError) as exc:

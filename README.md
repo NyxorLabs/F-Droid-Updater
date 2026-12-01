@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-beta.2 — development only.**
+**Current version: 2.0.0-beta.3 — development only.**
 
 ## Scope of this release
 
@@ -111,6 +111,12 @@ For a **preview only**, after successful migration and Beta.2 CI, use the additi
     docker compose -f compose.migration.yml -f compose.migration.scheduler.yml exec updater python3 -m updater status
 
 The override enables network access and scheduling; without it the migration stack remains offline. Do not run migration-prepare or a second writer concurrently. Preview snapshots and staging are retained (no automated disk cleanup yet); monitor disk usage. The preview is not a production replacement: upstream GPG verification used by the legacy deployment, audited cleanup, landing page, production cutover and recovery testing remain pending. Do not point the live proxy at the preview.
+
+## Beta.3 upstream signing and vulnerability gate
+
+New or downloaded v2rayNG APKs require a detached OpenPGP signature in addition to the pinned Android signing certificate. Configure the independently trusted **primary** GPG fingerprint (uppercase) in the app's gpg_fingerprint field, and export only the corresponding public key to secrets/migration/upstream/com.v2ray.ang.fdroid.asc. Never trust a new public key merely because it appears in a release. The offline migration audit does not retroactively require detached signatures of old APKs already verified by the original signed repository. Other apps use Android signing unless an explicit GPG fingerprint is configured. Test-only scheduler paths are not production publishing paths.
+
+CI runs real ephemeral GPG signature tests and scans the exact runtime image before publication with a SHA-256-pinned official Trivy release. HIGH/CRITICAL vulnerabilities are reported; fixable HIGH/CRITICAL findings or scanner failure block publishing. Unfixed vulnerabilities are not treated as resolved. No production proxy changes are included.
 
 ## Roadmap
 

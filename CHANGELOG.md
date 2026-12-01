@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-beta.3
+
+- Require independently pinned detached OpenPGP signatures for v2rayNG downloads in the migrated preview and CLI verification paths; support optional per-app GPG pins.
+- Bound detached signature downloads and verify with a fresh isolated GPG home, exact primary fingerprint and strong hash policy.
+- Add real offline GPG integration tests for valid, tampered, wrong and missing keys.
+- Scan the exact publish image with pinned Trivy; report HIGH/CRITICAL and block fixable HIGH/CRITICAL or scanner failure.
+- Existing signed legacy inventory is unchanged; production cutover and old keyring verification remain pending.
+
 ## 2.0.0-beta.2
 
 - Add migrated preview scheduler backed by signed published history and a persistent publication floor.
