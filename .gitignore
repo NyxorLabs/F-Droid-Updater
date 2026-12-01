@@ -9,3 +9,7 @@ secrets/
 *.keystore
 *.apk
 config.yml
+legacy-copy/
+*.p12
+*.pfx
+migration.json

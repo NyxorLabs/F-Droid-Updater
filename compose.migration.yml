@@ -1,0 +1,45 @@
+# Standalone offline rehearsal; do NOT bind the live repository.
+name: fdroid-migration
+services:
+  updater:
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-alpha.7
+    command: ["migration-audit"]
+    read_only: true
+    network_mode: none
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: ./apps.example.yml
+        target: /config/apps.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./legacy-copy
+        target: /legacy
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/migration
+        target: /migration-secrets
+        read_only: true
+        bind:
+          create_host_path: false
+      - migration-private:/migration-private
+      - migration-public:/migration-public
+  web:
+    image: nginx:stable-alpine
+    profiles: ["preview"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MIGRATION_PREVIEW_PORT:-8789}:8080"
+    volumes:
+      - migration-public:/srv/fdroid:ro
+      - ./nginx/migration.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  migration-private:
+  migration-public:

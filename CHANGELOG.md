@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-alpha.7
+
+- Add offline migration audit and candidate generation using the existing repository signing key and signed APK inventory.
+- Preserve legacy APK names and versions, copy metadata, verify signed v1/v2 indexes and export only public artifacts to an isolated localhost Nginx preview.
+- Add migration documentation and ten regression tests; no production cutover or scheduler integration yet.
+
 ## 2.0.0-alpha.6
 
 - Add serial test-only update cycles, configurable interval, error retry and graceful shutdown.

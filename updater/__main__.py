@@ -9,6 +9,7 @@ from .config import ConfigError, load_config
 from .github import GitHub, TransferError
 from .repository import DEFAULT_URL, RepositoryError, init_test, publish_test, prune_test
 from .scheduler import SchedulerError, run_cycle, serve, read_status, healthy
+from .migration import audit, prepare, disjoint
 from .selection import SelectionError
 from .staging import stage
 
@@ -26,7 +27,11 @@ def main(argv=None):
     parser.add_argument("--state", type=Path, default=Path("/state"))
     parser.add_argument("--interval", type=int, default=21600, help="Seconds between completed cycles")
     parser.add_argument("--auto-prune", action="store_true", help="Opt in to guarded test-only cleanup")
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health"])
+    parser.add_argument("--legacy", type=Path, default=Path("/legacy"))
+    parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
+    parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
+    parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare"])
     args = parser.parse_args(argv)
     if args.apply and args.command != "prune-test":
         parser.error("--apply is only valid for prune-test")
@@ -56,6 +61,23 @@ def main(argv=None):
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.command in ("migration-audit", "migration-prepare"):
+        import json
+        import tempfile
+        try:
+            if args.command == "migration-audit":
+                source, secrets, private, public = disjoint(args.legacy, args.migration_secrets,
+                    args.migration_private, args.migration_public)
+                with tempfile.TemporaryDirectory() as tmp:
+                    report, _, _ = audit(source, secrets, apps, Path(tmp))
+            else:
+                report = prepare(args.legacy, args.migration_secrets, args.migration_private,
+                                 args.migration_public, apps)
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return 0
+        except (RepositoryError, VerificationError, OSError) as exc:
+            print(f"Migration: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command == "validate":
         print(f"Validated {len(apps)} application(s). No downloads or repository changes.")
         for app in apps:
