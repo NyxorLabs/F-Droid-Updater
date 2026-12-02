@@ -10,6 +10,8 @@ RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state
 RUN install -d -o 10001 -g 10001 -m 0700 /migration-private \
     && install -d -o 10001 -g 10001 -m 0755 /migration-public
 WORKDIR /app
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/fdroid-updater/
+COPY LICENSES/ /usr/share/doc/fdroid-updater/LICENSES/
 COPY VERSION ./
 COPY updater/ updater/
 USER 10001:10001
@@ -28,6 +30,7 @@ USER 10001:10001
 
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
+LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
 LABEL org.opencontainers.image.version="2.0.0-rc.3.4"
 ENTRYPOINT ["python3", "-m", "updater"]

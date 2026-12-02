@@ -113,4 +113,4 @@ node --test tests-web/*.test.js
 
 ## License
 
-A project license has not yet been selected. Do not assume permission to redistribute or modify this project beyond applicable rights. Third-party components and mirrored applications retain their own licenses.
+Project-owned code is licensed under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). Copyright (c) 2026 F-Droid Updater contributors. Third-party components and mirrored applications retain their own licenses. In particular, fdroidserver is AGPL-3.0-or-later; GPLv3 section 13 permits combining the two licenses, and the AGPL network-source requirements apply to the combined work where applicable. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md). The project does not grant redistribution rights for third-party APKs.

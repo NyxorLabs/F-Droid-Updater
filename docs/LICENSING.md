@@ -1,0 +1,34 @@
+# Licensing and distribution
+
+## Scope
+
+Project-owned F-Droid Updater code is offered under GPL-3.0-only (GNU GPL version 3, not automatically later versions). The project does not claim copyright in third-party software. The selected license permits commercial use, modification, and redistribution subject to its conditions. Preserve upstream notices and the license text; no warranty is offered as specified in the license.
+
+The main branch history reviewed on 2026-12-02 contained 30 commits attributed to NyxorLabs; the first commit contained only README.md, and alpha.1 documented a new implementation. This is a useful provenance check, not proof of copyright ownership or absence of copied third-party code. The rights holder must confirm that they can license all contributions and any reused material before release.
+
+## AGPL combination
+
+The updater imports fdroidserver Python modules, rather than solely invoking an independent executable. Treat the combined updater conservatively as a GPLv3/AGPLv3 combination under section 13 of both licenses. GPLv3 continues to govern our code; AGPLv3 governs fdroidserver and the additional network-interaction source requirement applies to the combined work where applicable. Do not relabel fdroidserver as GPL-only. Nginx and other independent command-line tools retain their own licenses.
+
+For network deployments provide a prominent, accessible source offer for the exact deployed combined version, including required corresponding sources, without charge. The existing generic GitHub link is useful but does not by itself establish that the exact combined corresponding source is available.
+
+## Release gate for container distribution (not yet satisfied)
+
+Before publishing a new stable image:
+
+1. Generate a package inventory for both exact runtime image digests, including binary package versions, source package names and versions, applicable licenses and notices, and base image provenance.
+2. Review exact package copyright/license files, including dependencies and bundled code; retain notices in the images and distribution materials.
+3. Establish free, equivalent access to the exact corresponding source required by GPL/AGPL and other applicable licenses for distributed binaries, including Debian/Alpine source versions, downstream patches, and scripts to build/install them. Preserve the source archives or verified immutable source locations for as long as required. A mutable upstream link or the project's Git repository alone is insufficient.
+4. Bind the release manifest, corresponding source offer and build commit to both published image digests. Provide clear directions beside the image distribution and a prominent source link on deployed network-facing pages. Verify the source downloads are available and correspond to the actual binaries.
+5. Check redistribution rights and notices separately for any APKs the operator mirrors. Do not publish private signing keys, tokens or local data as part of corresponding source.
+
+Useful official references:
+
+- GPLv3, sections 5, 6 and 13: https://www.gnu.org/licenses/gpl-3.0.html
+- AGPLv3, section 13: https://www.gnu.org/licenses/agpl-3.0.html
+- GNU compatibility guidance: https://www.gnu.org/licenses/license-compatibility.html
+- GNU FAQ: https://www.gnu.org/licenses/gpl-faq.html
+- Debian source package index: https://packages.debian.org/source/trixie/
+- Alpine packaging source: https://gitlab.alpinelinux.org/alpine/aports
+
+The preliminary review found no obvious incompatibility among the principal dependencies when used as described. It is not a complete review of all transitive package licenses or an independent legal opinion. Do not treat the license file or this checklist as proof of full binary distribution compliance.
