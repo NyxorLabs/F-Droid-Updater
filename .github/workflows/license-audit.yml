@@ -1,7 +1,7 @@
 name: Runtime license audit (no publication)
 on:
   push:
-    branches: ['release/gpl-3.0']
+    branches: ['release/gpl-3.0', 'release/source-prep']
   workflow_dispatch:
 
 permissions:
@@ -33,18 +33,28 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > evidence/source-commit.txt
           docker build --build-arg BASE_IMAGE="$debian" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" -t fdroid-license:updater .
-          docker build --build-arg BASE_IMAGE="$nginx" \
+          docker build --build-arg BASE_IMAGE="$nginx" --build-arg SOURCE_REVISION="$GITHUB_SHA" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" -f Dockerfile.web -t fdroid-license:web .
       - name: Collect exact runtime package and notice evidence
         run: |
           bash scripts/license-inventory.sh fdroid-license:updater fdroid-license:web evidence/runtime
           git archive --format=tar.gz --output=evidence/project-source.tar.gz HEAD
           (cd evidence && sha256sum base-images.txt source-commit.txt project-source.tar.gz > SHA256SUMS)
+      - name: Verify static source link in candidate image
+        run: |
+          docker run --rm --network none --read-only --entrypoint cat fdroid-license:web /srv/landing/index.html \
+            | grep -F "F-Droid-Updater/tree/$GITHUB_SHA"
       - name: Resolve Debian source archive identities
+        if: github.ref != 'refs/heads/release/source-prep'
         run: |
           python3 scripts/check-debian-sources.py evidence/runtime/inventory.json \
             evidence/debian-source-lookup.json --probe-principal --budget-seconds 900
           (cd evidence && sha256sum debian-source-lookup.json >> SHA256SUMS)
+      - name: Resolve Alpine build recipes
+        run: |
+          python3 scripts/check-alpine-sources.py evidence/runtime/inventory.json \
+            evidence/alpine-source-lookup.json --budget-seconds 600
+          (cd evidence && sha256sum alpine-source-lookup.json >> SHA256SUMS && find alpine-recipes -type f -print0 | sort -z | xargs -0 -r sha256sum >> SHA256SUMS)
       - name: Upload evidence for manual review
         uses: actions/upload-artifact@v4
         with:
