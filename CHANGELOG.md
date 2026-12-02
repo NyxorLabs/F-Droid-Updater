@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.3.2
+
+- Replace the historical development-oriented README with user-facing installation, configuration and operation guidance, in English and Russian.
+- Record the RC.3.1 server security regression tests, dependency scan results and full reachable Git history scan.
+- Add a digest-pinned Gitleaks history scan to the CI verification gate, with redacted output and a nonzero failure exit. No runtime dependency or repository format changes.
+
 ## 2.0.0-rc.3.1
 
 - Initialize the publication floor during first preparation and fail closed if an initialized repository loses it. Refuse preparation over any existing current pointer, including a dangling symlink.
