@@ -95,7 +95,9 @@ jobs:
           test "$(docker run --rm fdroid-updater:ci --version)" = "$(cat VERSION)"
   publish:
     needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Publishing is deliberately disabled until a source-complete release
+    # workflow can promote the exact reviewed images without rebuilding.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

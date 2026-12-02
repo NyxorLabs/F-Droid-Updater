@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tarfile
 
 spec = importlib.util.spec_from_file_location(
     "inventory", Path(__file__).resolve().parents[1] / "scripts/license-inventory.py")
@@ -25,6 +26,26 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "unverified")
         self.assertEqual(rows[1]["status"], "missing_build_commit")
         self.assertIsNone(rows[1]["lookup"])
+
+    def test_notice_links(self):
+        def link(name, target, kind=tarfile.SYMTYPE):
+            member = tarfile.TarInfo(name)
+            member.type = kind
+            member.linkname = target
+            return member
+        members = {
+            "doc/java": link("doc/java", "jre"),
+            "doc/jre/copyright": link("doc/jre/copyright", "../../common-licenses/GPL-2"),
+            "common-licenses/GPL-2": tarfile.TarInfo("common-licenses/GPL-2"),
+            "doc/loop": link("doc/loop", "loop"),
+            "doc/bad": link("doc/bad", "../../../outside"),
+            "doc/missing": link("doc/missing", "absent"),
+            "doc/hard/copyright": link("doc/hard/copyright", "common-licenses/GPL-2", tarfile.LNKTYPE),
+        }
+        self.assertTrue(inventory.notice_exists(members, "doc/java/copyright"))
+        self.assertTrue(inventory.notice_exists(members, "doc/hard/copyright"))
+        for path in ("doc/loop/copyright", "doc/bad/copyright", "doc/missing/copyright"):
+            self.assertFalse(inventory.notice_exists(members, path))
 
     def test_bad_inventory(self):
         for raw in ("", "broken\trow\n"):

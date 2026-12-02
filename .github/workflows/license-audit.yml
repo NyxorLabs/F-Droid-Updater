@@ -14,7 +14,7 @@ concurrency:
 jobs:
   inventory:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +40,11 @@ jobs:
           bash scripts/license-inventory.sh fdroid-license:updater fdroid-license:web evidence/runtime
           git archive --format=tar.gz --output=evidence/project-source.tar.gz HEAD
           (cd evidence && sha256sum base-images.txt source-commit.txt project-source.tar.gz > SHA256SUMS)
+      - name: Resolve Debian source archive identities
+        run: |
+          python3 scripts/check-debian-sources.py evidence/runtime/inventory.json \
+            evidence/debian-source-lookup.json --probe-principal --budget-seconds 900
+          (cd evidence && sha256sum debian-source-lookup.json >> SHA256SUMS)
       - name: Upload evidence for manual review
         uses: actions/upload-artifact@v4
         with:

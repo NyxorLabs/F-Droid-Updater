@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import posixpath
 import sys
 import tarfile
 from urllib.parse import quote
@@ -54,15 +55,44 @@ def source_candidates(debian, alpine):
     return sources
 
 
+def notice_exists(members, path):
+    """Resolve archive-local symlinks, including symlinked parent directories."""
+    seen = set()
+    for _ in range(32):
+        if path in seen or path.startswith("/") or path == ".." or path.startswith("../"):
+            return False
+        seen.add(path)
+        parts = path.split("/")
+        changed = False
+        for i in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:i])
+            member = members.get(prefix)
+            if member and (member.issym() or member.islnk()):
+                target = member.linkname
+                if target.startswith("/usr/share/"):
+                    target = target[len("/usr/share/"):]
+                elif target.startswith("/"):
+                    return False
+                elif member.issym():
+                    target = posixpath.join(posixpath.dirname(prefix), target)
+                path = posixpath.normpath(posixpath.join(target, *parts[i:]))
+                changed = True
+                break
+        if not changed:
+            member = members.get(path)
+            return bool(member and member.isfile())
+    return False
+
+
 def main():
     root = Path(sys.argv[1])
     debian = debian_packages((root / "debian-packages.tsv").read_text())
     alpine = alpine_packages((root / "alpine-installed.txt").read_text())
     # Inspect member names only, never extract untrusted archive paths.
     with tarfile.open(root / "debian-notices.tar.gz") as archive:
-        members = {m.name for m in archive.getmembers()}
+        members = {posixpath.normpath(m.name): m for m in archive.getmembers()}
     missing = [p["package"] for p in debian
-               if "doc/" + p["package"] + "/copyright" not in members]
+               if not notice_exists(members, "doc/" + p["package"] + "/copyright")]
     with tarfile.open(root / "alpine-notices.tar.gz") as archive:
         alpine_notice_members = len(archive.getmembers())
     images = {}
