@@ -91,6 +91,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual((current / NAME).read_bytes(), DATA)
         self.assertFalse((current / "private.key").exists())
         self.assertFalse(list(self.public.rglob("repo.keystore")))
+        self.assertEqual(json.loads((self.private / "published-floor.json").read_text())["packages"][APP.id], list(EXPECTED[APP.id][DIGEST]))
         self.assertTrue(list(self.private.rglob(f"{APP.id}.yml")))
         self.assertEqual((self.secrets / "repo.keystore").read_bytes(), b"private")
 

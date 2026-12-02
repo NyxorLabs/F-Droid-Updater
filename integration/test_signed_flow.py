@@ -260,7 +260,19 @@ class SignedFlow(unittest.TestCase):
             floor.unlink()
             with self.assertRaises(RepositoryError):
                 check_migrated(*args)
+            with self.assertRaises(RepositoryError):
+                update_preview(*args[:4], root / "restore-stage", args[4], client_for(4, new_apk))
+            self.assertFalse(floor.exists())
             floor.write_bytes(before)
+            # A signed icon must be checked before reusing or publishing a snapshot.
+            icon_path = ru / "current/icons/icon.png"
+            icon_bytes = icon_path.read_bytes()
+            icon_path.write_bytes(b"tampered icon")
+            with self.assertRaises(RepositoryError):
+                check_migrated(*args)
+            with self.assertRaises(RepositoryError):
+                update_preview(*args[:4], root / "restore-stage", args[4], client_for(4, new_apk))
+            icon_path.write_bytes(icon_bytes)
             pointer = ru / "current"
             saved = pointer.readlink()
             pointer.unlink()

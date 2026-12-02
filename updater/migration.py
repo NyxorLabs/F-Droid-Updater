@@ -226,6 +226,25 @@ def export_public(repo, destination, expected):
             raise RepositoryError("Incomplete public export")
 
 
+def verify_repo_icon(repo, index):
+    """Authenticate the repository icon referenced by the signed v2 index."""
+    icons = index.get("repo", {}).get("icon")
+    if not isinstance(icons, dict) or not icons:
+        raise RepositoryError("Missing signed repository icon")
+    for item in icons.values():
+        if not isinstance(item, dict):
+            raise RepositoryError("Invalid signed repository icon")
+        name, digest, size = item.get("name"), item.get("sha256"), item.get("size")
+        if (not isinstance(name, str) or not re.fullmatch(r"/icons/[A-Za-z0-9][A-Za-z0-9_.+-]*\.png", name)
+                or not isinstance(digest, str) or not re.fullmatch(HEX, digest)
+                or type(size) is not int or size <= 0):
+            raise RepositoryError("Invalid signed repository icon")
+        path = repo / name[1:]
+        if (path.parent.is_symlink() or path.is_symlink() or not path.is_file()
+                or path.stat().st_size != size or sha256_file(path) != digest):
+            raise RepositoryError("Repository icon differs from signed index")
+
+
 def generate(work, secret_dir, legacy, expected):
     data, key = credentials(secret_dir)
     config = {"repo_url": data["repo_url"], "repo_name": legacy.get("name", "F-Droid"),
@@ -245,6 +264,7 @@ def generate(work, secret_dir, legacy, expected):
         path.unlink(missing_ok=True)
     repo = work / "repo"
     verify_index(repo, data, expected)
+    verify_repo_icon(repo, read_object(repo / "index-v2.json"))
     # Verify both compatibility and modern index, not just file existence.
     if inventory(signed_json(repo / "index-v1.jar", data["fingerprint"], deprecated=True),
                  data["repo_url"]) != expected:
@@ -270,7 +290,9 @@ def prepare(source, secret_dir, private, public, apps, auditor=audit, generator=
     private.mkdir(mode=0o700, parents=True, exist_ok=True)
     public.mkdir(mode=0o755, parents=True, exist_ok=True)
     with locked(private):
-        if (private / "published-floor.json").exists():
+        if ((private / "published-floor.json").exists()
+                or (private / "published-floor.json").is_symlink()
+                or (public / "current").exists() or (public / "current").is_symlink()):
             raise RepositoryError("Preview updates already initialized; refusing to restore legacy snapshot")
         # Both roots must be explicitly new or owned by this migration utility.
         for root, marker in [(private, ".migration-private"), (public, ".migration-public")]:
@@ -336,6 +358,13 @@ def prepare(source, secret_dir, private, public, apps, auditor=audit, generator=
                 write_connection(temp_export, connection_files(data))
             atomic_json(work / "migration-report.json", report)
             link.symlink_to(temp_export.relative_to(public), target_is_directory=True)
+            # Establish the trusted floor on first preparation. A failed
+            # publication must not permit silently recreating an older floor.
+            data, _ = credentials(secret_dir)
+            atomic_json(private / "published-floor.json", {
+                "fingerprint": data["fingerprint"],
+                "packages": {p: max(v.values(), key=lambda record: record[3])
+                             for p, v in expected.items()}})
             os.replace(link, current)
             return report
         except BaseException:

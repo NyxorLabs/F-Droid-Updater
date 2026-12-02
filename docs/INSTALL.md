@@ -49,3 +49,7 @@ The cleanup command is a dry run. Apply only after reviewing the plan with --app
 For an image upgrade, back up configuration and all data, change the two version tags to the desired release (including setup), pull and recreate services after an offline integrity check. Do not run setup again. Web assets and Nginx routing are now included in the web image; no separate web directory is needed.
 
 Never use docker compose down -v for an existing repository, as that deletes managed history and state. The original key, baseline, application pins and volumes are all required for recovery. Keep the installation directory private; do not mount it into the web container.
+
+## Publication floor (RC.3.1)
+
+Initial preparation now saves the trusted publication floor before switching the first public snapshot. The updater refuses to regenerate a missing floor, or prepare over an existing current pointer. If the floor is missing, stop the updater and recover it from a verified backup with independent evidence of the latest published versions. Never delete the floor to retry installation. If initial preparation was interrupted between writing the floor and switching the pointer, preserve all files and investigate manually rather than resetting the signing identity. Existing healthy installations with a valid floor can upgrade without setup.

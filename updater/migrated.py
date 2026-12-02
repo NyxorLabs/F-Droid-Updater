@@ -15,7 +15,7 @@ from .github import GitHub, TransferError
 from .upstream import verify_release
 from .onboarding import connection_files, connection_state, write_connection
 from .migration import (audit, credentials, disjoint, export_public, generate,
-                        inventory, public_asset, safe_copy_tree, signed_json)
+                        inventory, public_asset, safe_copy_tree, signed_json, verify_repo_icon)
 from .repository import RepositoryError, locked, read_object, verify_index
 from .scheduler import cycle_lock, emit, read_status, SchedulerError
 from .selection import SelectionError
@@ -61,8 +61,10 @@ def verify_current(repo, data, apps):
     signed = signed_json(repo / "index-v1.jar", data["fingerprint"], deprecated=True)
     expected = inventory(signed, data["repo_url"])
     verify_index(repo, data, expected)
-    if read_object(repo / "index-v2.json").get("repo", {}).get("address") != data["repo_url"]:
+    v2 = read_object(repo / "index-v2.json")
+    if v2.get("repo", {}).get("address") != data["repo_url"]:
         raise RepositoryError("Signed v2 URL mismatch")
+    verify_repo_icon(repo, v2)
     configured = {app.id: app for app in apps}
     if set(expected) - set(configured):
         raise RepositoryError("Published app missing from configuration")
@@ -98,6 +100,8 @@ def check_migrated(source, secrets, private, public, apps):
         existing = verify_current(current, data, apps)
         high = latest_records(existing)
         assert_floor(high, latest_records(baseline))
+        if (private / FLOOR).is_symlink():
+            raise RepositoryError("Unsafe publication floor")
         floor = read_object(private / FLOOR)
         if floor.get("fingerprint") != data["fingerprint"] or not isinstance(floor.get("packages"), dict):
             raise RepositoryError("Missing or incompatible publication floor")
@@ -155,14 +159,16 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
             # Persist the highest signed publication before network access. The
             # current pointer is the authoritative signed transaction result.
             floor_path = private / FLOOR
-            if floor_path.exists():
-                floor = read_object(floor_path)
-                if floor.get("fingerprint") != data["fingerprint"]:
-                    raise RepositoryError("Publication floor key mismatch")
-                floors = floor.get("packages")
-                if not isinstance(floors, dict):
-                    raise RepositoryError("Invalid publication floor")
-                assert_floor(high, floors)
+            if floor_path.is_symlink():
+                raise RepositoryError("Unsafe publication floor")
+            floor = read_object(floor_path)
+            if floor.get("fingerprint") != data["fingerprint"]:
+                raise RepositoryError("Publication floor key mismatch")
+            floors = floor.get("packages")
+            if not isinstance(floors, dict):
+                raise RepositoryError("Invalid publication floor")
+            assert_floor(floors, latest_records(baseline))
+            assert_floor(high, floors)
             atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": high})
             # Helpers are authenticated against the original signed legacy index.
             for name, item in report["public_helpers"].items():

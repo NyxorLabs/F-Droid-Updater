@@ -2,7 +2,7 @@
 name: fdroid-migration
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.3
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.3.1
     command: ["migration-audit"]
     read_only: true
     network_mode: none
@@ -34,7 +34,7 @@ services:
       - preview-staging:/staging
       - preview-state:/state
   web:
-    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.0.0-rc.3
+    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.0.0-rc.3.1
     profiles: ["preview"]
     restart: unless-stopped
     ports:

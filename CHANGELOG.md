@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.3.1
+
+- Initialize the publication floor during first preparation and fail closed if an initialized repository loses it. Refuse preparation over any existing current pointer, including a dangling symlink.
+- Verify repository icon size and SHA-256 against authenticated v2 index metadata before reuse, publication or offline integrity checks.
+- Add regression tests for missing publication floor, tampered icons and prevention of accidental reinitialization.
+
 ## 2.0.0-rc.3
 
 - Add a standalone installation Compose file and example environment configuration, with an explicit one-time setup service and ordinary updater/web services.
