@@ -32,3 +32,7 @@ Useful official references:
 - Alpine packaging source: https://gitlab.alpinelinux.org/alpine/aports
 
 The preliminary review found no obvious incompatibility among the principal dependencies when used as described. It is not a complete review of all transitive package licenses or an independent legal opinion. Do not treat the license file or this checklist as proof of full binary distribution compliance.
+
+## Automated inventory rehearsal
+
+The separate Runtime license audit workflow builds local candidate images on release/gpl-3.0, resolving the base image tags to registry digests before each build. It records the project revision, exact local image IDs, layer IDs, binary/source package metadata, available notices and a Git archive of the project source. It uploads review evidence, not images, and has no package-write permission. Run scripts/license-inventory.sh with two already-built clean images and an empty output directory to repeat locally. Do not mount production data. The source candidate list is intentionally marked unverified; Debian Snapshot lookup URLs and Alpine aports commit pointers do not establish corresponding-source availability. GitHub Actions artifacts expire and are not the durable public source offer. A future stable publication must use the exact audited images rather than rebuilding after review, and must bind registry manifest digests to the completed source offer.

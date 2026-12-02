@@ -1,4 +1,5 @@
-FROM debian:13-slim AS base
+ARG BASE_IMAGE=debian:13-slim
+FROM ${BASE_IMAGE} AS base
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
     python3 python3-yaml ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode \

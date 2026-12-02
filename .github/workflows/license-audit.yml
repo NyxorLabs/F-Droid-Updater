@@ -1,0 +1,49 @@
+name: Runtime license audit (no publication)
+on:
+  push:
+    branches: ['release/gpl-3.0']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: license-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test inventory parsers
+        run: python3 -m unittest discover -s tests-license -v
+      - name: Resolve base images and build isolated candidates
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          docker pull debian:13-slim
+          docker pull nginx:stable-alpine
+          debian=$(docker image inspect debian:13-slim --format '{{index .RepoDigests 0}}')
+          nginx=$(docker image inspect nginx:stable-alpine --format '{{index .RepoDigests 0}}')
+          printf '%s\n' "$debian" "$nginx" > evidence/base-images.txt
+          printf '%s\n' "$GITHUB_SHA" > evidence/source-commit.txt
+          docker build --build-arg BASE_IMAGE="$debian" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" -t fdroid-license:updater .
+          docker build --build-arg BASE_IMAGE="$nginx" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" -f Dockerfile.web -t fdroid-license:web .
+      - name: Collect exact runtime package and notice evidence
+        run: |
+          bash scripts/license-inventory.sh fdroid-license:updater fdroid-license:web evidence/runtime
+          git archive --format=tar.gz --output=evidence/project-source.tar.gz HEAD
+          (cd evidence && sha256sum base-images.txt source-commit.txt project-source.tar.gz > SHA256SUMS)
+      - name: Upload evidence for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-evidence-${{ github.sha }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30

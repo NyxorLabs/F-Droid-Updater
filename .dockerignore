@@ -16,3 +16,6 @@ legacy-copy
 migration.json
 
 fresh-data
+
+evidence/
+tests-license/

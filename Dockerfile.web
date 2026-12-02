@@ -1,4 +1,5 @@
-FROM nginx:stable-alpine
+ARG BASE_IMAGE=nginx:stable-alpine
+FROM ${BASE_IMAGE}
 # Upgrade the entire installed Alpine package set, including security fixes
 # that may not yet be present in the upstream image.
 RUN apk upgrade --no-cache
