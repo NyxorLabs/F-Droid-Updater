@@ -1,0 +1,61 @@
+name: Source review of saved candidates (no publication)
+on:
+  push:
+    branches: ['release/source-review']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test review tools
+        run: python3 -m unittest discover -s tests-license -v
+      - name: Download evidence from completed combined audit
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46927150975
+          name: license-evidence-2a4420d7e9367b960872e92ec3f0c493e2d47f89
+          path: evidence
+      - name: Verify evidence checksums and source binding
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum -c SHA256SUMS)
+          (cd evidence/runtime && sha256sum -c SHA256SUMS)
+          test "$(cat evidence/source-commit.txt)" = 2a4420d7e9367b960872e92ec3f0c493e2d47f89
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("evidence")
+          digest = hashlib.sha256((root / "runtime/inventory.json").read_bytes()).hexdigest()
+          for name in ("debian-source-lookup.json", "alpine-source-lookup.json"):
+              assert json.loads((root / name).read_text())["inventory_sha256"] == digest
+          PY
+      - name: Review Nginx source archives
+        run: |
+          mkdir -p review
+          python3 scripts/review-nginx-sources.py evidence/runtime/inventory.json review/nginx
+      - name: Probe all Debian source file identities
+        run: |
+          python3 scripts/probe-source-files.py evidence/debian-source-lookup.json \
+            review/debian-file-probes.json --budget-seconds 1800
+      - name: Bind results to original candidate checksums
+        run: |
+          cp evidence/candidate-checksums.txt review/
+          cp evidence/source-commit.txt review/
+          (cd review && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Upload source review materials
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-review-${{ github.sha }}
+          path: review/
+          if-no-files-found: error
+          retention-days: 30
