@@ -14,3 +14,5 @@ legacy-copy
 *.p12
 *.pfx
 migration.json
+
+fresh-data

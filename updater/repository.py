@@ -73,11 +73,11 @@ def read_object(path):
     return data
 
 
-def create_key(directory, alias, password):
+def create_key(directory, alias, password, subject="CN=F-Droid test only"):
     key = directory / "keystore.p12"
     command(["keytool", "-genkeypair", "-keystore", str(key),
              "-storetype", "PKCS12", "-alias", alias, "-keyalg", "RSA",
-             "-keysize", "3072", "-validity", "10000", "-dname", "CN=F-Droid test only",
+             "-keysize", "3072", "-validity", "10000", "-dname", subject,
              "-storepass:env", "FDROID_TEST_PASSWORD", "-noprompt"],
             directory, password)
     key.chmod(0o600)

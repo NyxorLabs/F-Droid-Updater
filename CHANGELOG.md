@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-rc.2
+
+- Add explicit fresh-init for a new repository with independently pinned APK signers and required upstream GPG checks. Create a new signing identity and signed baseline atomically, refusing to overwrite initialized data.
+- Add isolated bootstrap and fresh Compose files; reuse the verified migrated publishing and cleanup engine without touching existing installations.
+- Exercise fresh bootstrap, rejection of a wrong pin, reinitialization refusal and signed publication in the real APK integration test.
+- The initial connection link is printed by fresh-init; automatic landing-page QR/link generation for fresh repositories is not included yet.
+
 ## 2.0.0-rc.1.4
 
 - Add offline migration-check for initialized migrated repositories and isolated restored copies. Require the original signing identity, verified current indexes/APKs, preserved onboarding files and a compatible publication floor.

@@ -32,11 +32,14 @@ def main(argv=None):
     parser.add_argument("--state", type=Path, default=Path("/state"))
     parser.add_argument("--interval", type=int, default=21600, help="Seconds between completed cycles")
     parser.add_argument("--auto-prune", action="store_true", help="Opt in to guarded cleanup after a successful cycle")
+    parser.add_argument("--fresh-root", type=Path, default=Path("/bootstrap"))
+    parser.add_argument("--repo-url", help="New public HTTPS repository URL for fresh-init")
+    parser.add_argument("--repo-name", default="F-Droid", help="Name for fresh-init")
     parser.add_argument("--legacy", type=Path, default=Path("/legacy"))
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init"])
     args = parser.parse_args(argv)
     if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
         parser.error("--app is only valid for discover, stage, inspect or verify")
@@ -80,6 +83,18 @@ def main(argv=None):
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.command == "fresh-init":
+        import json
+        from .fresh import fresh_init
+        if not args.repo_url:
+            parser.error("fresh-init requires --repo-url")
+        try:
+            print(json.dumps(fresh_init(args.fresh_root, args.repo_url, args.repo_name, apps),
+                             indent=2, sort_keys=True))
+            return 0
+        except (RepositoryError, VerificationError, SelectionError, TransferError, OSError) as exc:
+            print(f"Fresh init: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command == "migration-check":
         import json
         try:

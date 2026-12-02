@@ -1,0 +1,28 @@
+# Fresh installation (RC.2)
+
+This is a release-candidate installation path for an entirely new repository. Do not execute it in an existing migration directory. It uses a separate bootstrap, then the existing signed snapshot engine. The original APK files are not re-signed.
+
+1. Copy the matching release files (apps.example.yml, compose.bootstrap.yml, compose.migration.yml, compose.fresh.yml, compose.migration.scheduler.yml, compose.production.yml, nginx/ and web/) into a new directory. Edit the local apps.example.yml to contain only desired GitHub applications. Independently verify each Android signer fingerprint; all initial apps require a pin. Configure required GPG primary fingerprints and public keys in fresh-data/upstream/<application-id>.asc. The v2rayNG F-Droid package requires GPG.
+2. As root, create a private directory writable by container UID 10001:
+
+       install -d -m 0700 -o 10001 -g 10001 fresh-data
+       install -d -m 0700 -o 10001 -g 10001 fresh-data/upstream
+
+   The local configuration and trusted public keys must be readable by UID 10001. Do not copy private upstream keys. Select your real HTTPS origin, ending exactly in /repo or /fdroid/repo. Use a unique repository domain or path, not an existing repository address.
+
+3. Bootstrap, using the published matching image:
+
+       docker compose -f compose.bootstrap.yml pull
+       docker compose -f compose.bootstrap.yml run --rm --no-deps updater --repo-url https://fdroid.example.org/fdroid/repo --repo-name "My F-Droid" fresh-init
+
+   The new private signing key and signed baseline are created together in fresh-data/initialized. Back up this directory securely immediately. The command prints the public connection URL and fingerprint, not passwords. It refuses to overwrite an existing initialization. If interrupted and a .fresh-* directory remains, inspect it privately before retrying; never delete an initialized key to retry. The bootstrap does not serve any HTTP traffic. Connection uses the printed URL; landing-page connection link and QR generation for fresh repositories are pending.
+
+4. Prepare the isolated public snapshot and validate one cycle (never use the existing production project name):
+
+       docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml run --rm --no-deps updater migration-prepare
+       docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml -f compose.migration.scheduler.yml run --rm --no-deps updater migration-cycle
+       docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml run --rm --no-deps updater migration-check
+
+5. For a local preview add --profile preview and start only web with the base and fresh files. For production use both scheduler and production overrides as described in DEPLOYMENT.md, set FDROID_BIND_ADDRESS and FDROID_PORT, and configure the TLS reverse proxy for the new URL. Always use -p fdroid-fresh (or another unique project) and include compose.fresh.yml. Verify the signed fingerprint with an F-Droid client using the printed connection URL before starting the scheduler. Do not expose the bootstrap directory, staging, or signing secrets to the web server.
+
+Keep the generated baseline, signing material, application configuration and named volumes backed up. The generated baseline remains read-only in the update service. Initial retention starts with one verified release per application; future releases accumulate according to keep_versions. No automatic trust of signers, key rotation or same-version replacement.

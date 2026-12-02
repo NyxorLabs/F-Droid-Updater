@@ -1,0 +1,25 @@
+# One-time bootstrap. No published web service or live migration volumes.
+name: fdroid-bootstrap
+services:
+  updater:
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.2
+    command: ["validate"]
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - type: bind
+        source: ./apps.example.yml
+        target: /config/apps.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./fresh-data
+        target: /bootstrap
+        bind:
+          create_host_path: false

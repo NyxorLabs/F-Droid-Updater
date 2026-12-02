@@ -19,6 +19,7 @@ from updater.repository import (ALIAS, RepositoryError, command, create_key,
 from updater.staging import sha256_file, stage
 from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
+from updater.fresh import fresh_init
 
 
 PACKAGE = "com.nyxorlabs.fixture"
@@ -270,3 +271,28 @@ class SignedFlow(unittest.TestCase):
             with self.assertRaises(RepositoryError):
                 check_migrated(*args)
             self.assertEqual(sha256_file(exported / new_apk.name), sha256_file(new_apk))
+
+            # New installations use a new key and no existing repository.
+            bootstrap = root / "bootstrap"
+            bootstrap.mkdir()
+            with self.assertRaises(VerificationError):
+                fresh_init(bootstrap, URL, "Fresh fixture",
+                           [replace(app, signer_sha256="a"*64)], client_for(4, new_apk))
+            self.assertFalse((bootstrap / "initialized").exists())
+            fresh = fresh_init(bootstrap, URL, "Fresh fixture", [app], client_for(4, new_apk))
+            self.assertNotEqual(fresh["fingerprint"], fingerprint)
+            self.assertEqual(fresh["status"], "initialized")
+            fresh_legacy = bootstrap / "initialized/legacy"
+            fresh_secrets = bootstrap / "initialized/secrets"
+            with self.assertRaises(RepositoryError):
+                fresh_init(bootstrap, URL, "Fresh fixture", [app], client_for(4, new_apk))
+            self.assertEqual(read_object(fresh_secrets / "migration.json")["fingerprint"],
+                             fresh["fingerprint"])
+            fp, fu, fs = root / "fresh-private", root / "fresh-public", root / "fresh-staging"
+            prepare(fresh_legacy, fresh_secrets, fp, fu, [app])
+            self.assertEqual(update_preview(fresh_legacy, fresh_secrets, fp, fu, fs,
+                                            [app], client_for(4, new_apk)), "unchanged")
+            self.assertEqual(check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])["fingerprint"],
+                             fresh["fingerprint"])
+            self.assertEqual(sha256_file(fu / "current" / new_apk.name), sha256_file(new_apk))
+            self.assertEqual(prune_migrated(fresh_legacy, fresh_secrets, fp, fu, fs, [app]), [])
