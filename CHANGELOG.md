@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0-rc.1.3
+
+- Return relative Nginx redirects behind the TLS reverse proxy, preserving the public HTTPS origin instead of exposing internal port 8080.
+- Check the redirect Location header and follow the redirect in CI.
+
 ## 2.0.0-rc.1.2
 
 - Build a dedicated Nginx image with Alpine security upgrades to address fixable OpenSSL and libxml2 findings identified during production rehearsal.

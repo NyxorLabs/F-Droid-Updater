@@ -48,6 +48,57 @@ jobs:
           grep -qi 'Content-Security-Policy:' /tmp/fdroid-headers
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/index.html)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/fdroid/)" = 302
+          curl -fsS -D /tmp/fdroid-redirect-headers -o /dev/null -H 'Host: fdroid.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18789/fdroid/
+          grep -Eiq '^Location: /[[:space:]]*
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/config.yml)" = 404
+      - name: Run unit tests inside Docker
+        run: docker build --pull --target test --tag fdroid-updater-test .
+      - name: Build offline integration test image
+        run: docker build --pull --target integration --tag fdroid-updater-integration .
+      - name: Real APK and signed repository integration
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
+            fdroid-updater-integration python3 -m unittest discover -s integration -v
+      - name: Build runtime
+        run: docker build --pull --tag fdroid-updater:ci .
+      - name: Smoke test isolated runtime
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            -v "$PWD/apps.example.yml:/config/apps.yml:ro" fdroid-updater:ci validate
+          test "$(docker run --rm fdroid-updater:ci --version)" = "$(cat VERSION)"
+  publish:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, scan and publish updater and web images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$ ]]
+          image=ghcr.io/nyxorlabs/f-droid-updater
+          docker build --pull --no-cache --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
+          docker build --pull --no-cache --file Dockerfile.web --tag "$image:web-$version" --tag "$image:web-sha-$GITHUB_SHA" .
+          bash scripts/scan-image.sh "$image:$version"
+          bash scripts/scan-image.sh "$image:web-$version"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:web-$version"
+          docker push "$image:web-sha-$GITHUB_SHA"
+          docker push "$image:$version"
+          docker push "$image:sha-$GITHUB_SHA"
+          docker logout ghcr.io
+ /tmp/fdroid-redirect-headers
+          curl -fsSL --max-redirs 2 -H 'Host: fdroid.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18789/fdroid/ -o /tmp/fdroid-redirect.html
+          cmp /tmp/fdroid-index.html /tmp/fdroid-redirect.html
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/config.yml)" = 404
       - name: Run unit tests inside Docker
         run: docker build --pull --target test --tag fdroid-updater-test .
