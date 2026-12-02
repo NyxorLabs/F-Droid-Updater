@@ -280,7 +280,10 @@ class SignedFlow(unittest.TestCase):
                 fresh_init(bootstrap, URL, "Fresh fixture",
                            [replace(app, signer_sha256="a"*64)], client_for(4, new_apk))
             self.assertFalse((bootstrap / "initialized").exists())
-            fresh = fresh_init(bootstrap, URL, "Fresh fixture", [app], client_for(4, new_apk))
+            custom_icon = bootstrap / "repo-icon.png"
+            Image.new("RGB", (72, 72), (19, 110, 75)).save(custom_icon)
+            fresh = fresh_init(bootstrap, URL, "Fresh fixture", [app], client_for(4, new_apk),
+                               description="Custom repository description", icon=custom_icon)
             self.assertNotEqual(fresh["fingerprint"], fingerprint)
             self.assertEqual(fresh["status"], "initialized")
             fresh_legacy = bootstrap / "initialized/legacy"
@@ -291,6 +294,13 @@ class SignedFlow(unittest.TestCase):
                              fresh["fingerprint"])
             fp, fu, fs = root / "fresh-private", root / "fresh-public", root / "fresh-staging"
             prepare(fresh_legacy, fresh_secrets, fp, fu, [app])
+            branding = signed_json(fu / "current" / "index-v1.jar", fresh["fingerprint"],
+                                   deprecated=True)["repo"]
+            self.assertEqual(branding["name"], "Fresh fixture")
+            self.assertEqual(branding["description"], "Custom repository description")
+            with Image.open(fu / "current" / "icons" / branding["icon"]) as icon:
+                self.assertEqual(icon.size, (72, 72))
+                self.assertEqual(icon.convert("RGB").getpixel((0, 0)), (19, 110, 75))
             self.assertEqual(update_preview(fresh_legacy, fresh_secrets, fp, fu, fs,
                                             [app], client_for(4, new_apk)), "unchanged")
             self.assertEqual(check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])["fingerprint"],

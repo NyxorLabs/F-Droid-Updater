@@ -35,6 +35,8 @@ def main(argv=None):
     parser.add_argument("--fresh-root", type=Path, default=Path("/bootstrap"))
     parser.add_argument("--repo-url", help="New public HTTPS repository URL for fresh-init")
     parser.add_argument("--repo-name", default="F-Droid", help="Name for fresh-init")
+    parser.add_argument("--repo-description", help="Description for fresh-init")
+    parser.add_argument("--repo-icon", type=Path, help="PNG icon readable inside the bootstrap container")
     parser.add_argument("--legacy", type=Path, default=Path("/legacy"))
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
@@ -85,11 +87,13 @@ def main(argv=None):
         return 2
     if args.command == "fresh-init":
         import json
-        from .fresh import fresh_init
+        from .fresh import fresh_init, DEFAULT_DESCRIPTION
         if not args.repo_url:
             parser.error("fresh-init requires --repo-url")
         try:
-            print(json.dumps(fresh_init(args.fresh_root, args.repo_url, args.repo_name, apps),
+            print(json.dumps(fresh_init(args.fresh_root, args.repo_url, args.repo_name, apps,
+                                       description=(args.repo_description if args.repo_description is not None
+                                                    else DEFAULT_DESCRIPTION), icon=args.repo_icon),
                              indent=2, sort_keys=True))
             return 0
         except (RepositoryError, VerificationError, SelectionError, TransferError, OSError) as exc:

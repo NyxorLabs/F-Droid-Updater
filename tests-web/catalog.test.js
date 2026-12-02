@@ -31,3 +31,15 @@ test("connection must match exact signed repository address and fingerprint form
   }
   assert.equal(localized({"ru-RU":"Книга","en-US":"Book"}),"Книга");
 });
+
+test("language selection, translations and safe repository icon", () => {
+  const {chooseLanguage,safeIcon,STRINGS} = require("../web/repository.js");
+  assert.equal(chooseLanguage(null,"ru-RU"),"ru");
+  assert.equal(chooseLanguage(null,"sk-SK"),"en");
+  assert.equal(chooseLanguage("en","ru-RU"),"en");
+  assert.deepEqual(Object.keys(STRINGS.ru),Object.keys(STRINGS.en));
+  assert.equal(localized({"ru-RU":"Книга","en-US":"Book"},"","en"),"Book");
+  assert.equal(safeIcon({"en-US":{name:"/icons/icon.png"}},"en"),"/fdroid/repo/icons/icon.png");
+  for (const path of ["https://evil.invalid/icon.png","/icons/../icon.png","/icons/icon.png?x","//evil.invalid/icon.png"])
+    assert.equal(safeIcon(path),null);
+});

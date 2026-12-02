@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-rc.2.2
+
+- Configure name, description and sanitized PNG icon during fresh initialization.
+- Display repository metadata and a constrained local icon path in the landing page. Add Russian and English UI with browser-language detection and explicit selection.
+- Test branding in genuine signed indexes and validate language selection and safe icon paths.
+- Existing repositories can upgrade the web UI without reinitializing. Changing an already initialized repository's signed branding is not yet supported.
+
 ## 2.0.0-rc.2.1
 
 - Generate onboarding link and QR image from verified repository identity after indexing, without exposing credentials or indexing helpers as apps.

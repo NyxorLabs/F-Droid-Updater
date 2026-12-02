@@ -26,3 +26,10 @@ This is a release-candidate installation path for an entirely new repository. Do
 5. For a local preview add --profile preview and start only web with the base and fresh files. For production use both scheduler and production overrides as described in DEPLOYMENT.md, set FDROID_BIND_ADDRESS and FDROID_PORT, and configure the TLS reverse proxy for the new URL. Always use -p fdroid-fresh (or another unique project) and include compose.fresh.yml. Verify the signed fingerprint with an F-Droid client using the printed connection URL before starting the scheduler. Do not expose the bootstrap directory, staging, or signing secrets to the web server.
 
 Keep the generated baseline, signing material, application configuration and named volumes backed up. The generated baseline remains read-only in the update service. Initial retention starts with one verified release per application; future releases accumulate according to keep_versions. No automatic trust of signers, key rotation or same-version replacement.
+
+
+## Branding (RC.2.2)
+
+Before fresh-init, optionally place a static PNG (16–1024 pixels per side, maximum 2 MiB) at fresh-data/repo-icon.png, readable by UID 10001. Add `--repo-icon /bootstrap/repo-icon.png --repo-description "Your repository description"` before fresh-init. The existing --repo-name sets the signed name. Omit icon and description for defaults. The icon is decoded and re-encoded as PNG before signing. These options are for first initialization only; never reset an existing key to change branding.
+
+The web interface reads repository name, owner-provided description and icon from index-v2.json; it does not independently verify the index signature in the browser. F-Droid clients still verify signed indexes. The landing page selects Russian or English based on browser language or ?lang=ru / ?lang=en. User-supplied descriptions are displayed as text, not HTML.

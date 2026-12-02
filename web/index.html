@@ -11,35 +11,39 @@
 <body>
   <main>
     <header>
-      <p class="eyebrow">F-Droid • NyxorLabs</p>
-      <h1 id="repo-title">Репозиторий приложений</h1>
-      <p id="repo-description">Оригинальные APK с подписями разработчиков.</p>
+      <div class="topbar"><p class="eyebrow">F-Droid</p>
+        <label class="language" for="language"><span data-i18n="language">Язык</span>
+          <select id="language"><option value="ru">Русский</option><option value="en">English</option></select>
+        </label></div>
+      <img id="repo-icon" width="72" height="72" alt="" hidden>
+      <h1 id="repo-title" data-i18n="title">Репозиторий приложений</h1>
+      <p id="repo-description" data-i18n="description">Оригинальные APK с подписями разработчиков.</p>
     </header>
     <section class="panel" aria-labelledby="connect-title">
-      <h2 id="connect-title">Подключить репозиторий</h2>
-      <p>Откройте ссылку в F-Droid или отсканируйте QR-код.</p>
+      <h2 id="connect-title" data-i18n="connect">Подключить репозиторий</h2>
+      <p data-i18n="instructions">Откройте ссылку в F-Droid или отсканируйте QR-код.</p>
       <div id="connect" hidden>
         <div class="connect-grid">
           <div>
-            <a class="button" id="open-repo">Открыть в F-Droid</a>
-            <label for="repo-link">Адрес с отпечатком ключа</label>
+            <a class="button" id="open-repo" data-i18n="open">Открыть в F-Droid</a>
+            <label for="repo-link" data-i18n="address">Адрес с отпечатком ключа</label>
             <input id="repo-link" readonly spellcheck="false">
-            <button type="button" id="copy-link">Копировать ссылку</button>
+            <button type="button" id="copy-link" data-i18n="copy">Копировать ссылку</button>
             <p id="copy-status" role="status"></p>
           </div>
           <img id="repo-qr" width="160" height="160" alt="QR-код подключения к репозиторию" hidden>
         </div>
       </div>
-      <p id="connect-status" role="status">Загрузка адреса…</p>
-      <p class="muted"><a href="https://f-droid.org/">Скачать клиент F-Droid</a></p>
+      <p id="connect-status" role="status" data-i18n="loadingAddress">Загрузка адреса…</p>
+      <p class="muted"><a href="https://f-droid.org/" data-i18n="client">Скачать клиент F-Droid</a></p>
     </section>
     <section aria-labelledby="apps-title">
-      <h2 id="apps-title">Приложения</h2>
-      <p id="catalog-status" role="status">Загрузка каталога…</p>
+      <h2 id="apps-title" data-i18n="apps">Приложения</h2>
+      <p id="catalog-status" role="status" data-i18n="loadingCatalog">Загрузка каталога…</p>
       <div id="catalog" class="catalog"></div>
     </section>
-    <footer>APK не переподписываются. Индексы подписаны ключом репозитория.
-      <br><a href="/fdroid/repo/index-v2.json">Индекс F-Droid</a> ·
+    <footer><span data-i18n="footer">APK не переподписываются. Индексы подписаны ключом репозитория.</span>
+      <br><a href="/fdroid/repo/index-v2.json" data-i18n="index">Индекс F-Droid</a> ·
       <a href="https://github.com/NyxorLabs/F-Droid-Updater">F-Droid Updater</a>
     </footer>
   </main>

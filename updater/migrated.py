@@ -236,7 +236,7 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
             shutil.copyfile(source / "repo" / "icons" / icon, work / "icon.png")
             # Legacy text advertised GPG for every APK; that is no longer accurate
             # when apps with only Android signer verification are added.
-            if set(expected) - set(baseline):
+            if report["public_helpers"] and set(expected) - set(baseline):
                 legacy = dict(legacy, description="Official developer-signed Android APKs mirrored from GitHub. Detached upstream signatures verified where required.")
             generate(work, secrets, legacy, expected)
             candidate = public / "snapshots" / ("candidate-" + uuid.uuid4().hex)
