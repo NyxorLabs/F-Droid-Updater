@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.1 — release candidate.**
+**Current version: 2.0.0-rc.1.1 — release candidate.**
 
 ## Scope of this release
 

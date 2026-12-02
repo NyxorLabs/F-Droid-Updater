@@ -28,6 +28,15 @@ def regular_tree(root, expected):
     return True
 
 
+def signed_timestamp(path, now):
+    # verify_current authenticates index-v2.json before this function is called.
+    repo = read_object(path / "index-v2.json").get("repo")
+    timestamp = repo.get("timestamp") if isinstance(repo, dict) else None
+    if type(timestamp) is not int or timestamp <= 0 or timestamp > (now + 300) * 1000:
+        raise RepositoryError("Invalid signed repository timestamp; cleanup blocked")
+    return timestamp
+
+
 def prune_migrated(source, secrets, private, public, staging, apps, apply=False, now=None):
     """Dry run by default; never remove backup source, signing material or unknown files."""
     source, secrets, private, public, staging = disjoint(source, secrets, private, public, staging)
@@ -36,6 +45,9 @@ def prune_migrated(source, secrets, private, public, staging, apps, apply=False,
         current = current_path(private, public)
         data, _ = credentials(secrets)
         expected = verify_current(current, data, apps)
+        signed_timestamp(current, now)
+        if not regular_tree(current, expected):
+            raise RepositoryError("Unrecognized file in current snapshot; cleanup blocked")
         floor = read_object(private / FLOOR)
         if floor.get("fingerprint") != data["fingerprint"] or not isinstance(floor.get("packages"), dict):
             raise RepositoryError("Missing or incompatible publication floor")
@@ -45,18 +57,23 @@ def prune_migrated(source, secrets, private, public, staging, apps, apply=False,
         others = [p for p in snapshots.iterdir() if p != current and
                   re.fullmatch(r"candidate-[0-9a-f]{32}", p.name) and
                   not p.is_symlink() and p.is_dir()]
-        others.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
         protected = {v[1] for vv in expected.values() for v in vv.values()}
         expired = {}
         plan = []
-        # Fail closed if any managed snapshot cannot be authenticated, rather
-        # than deleting a possible rollback copy or a referenced staged file.
-        for i, path in enumerate(others):
+        # Authenticate all candidates before planning any deletion. Rank by
+        # signed publication time, not directory mtime (which changes on edits).
+        verified = []
+        for path in others:
             inventory = verify_current(path, data, apps)
             if not regular_tree(path, inventory):
                 raise RepositoryError("Unrecognized file in managed snapshot; cleanup blocked")
+            verified.append((signed_timestamp(path, now), path, inventory))
+        verified.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
+        cutoff = verified[min(KEEP_BACKUPS, len(verified))-1][0] if verified else 0
+        for timestamp, path, inventory in verified:
             digests = {v[1]: v for vv in inventory.values() for v in vv.values()}
-            if i < KEEP_BACKUPS or now - path.stat().st_mtime < MIN_AGE:
+            # Keep all snapshots tied at the backup boundary.
+            if timestamp >= cutoff or now - timestamp / 1000 < MIN_AGE:
                 protected.update(digests)
             else:
                 expired.update(digests)

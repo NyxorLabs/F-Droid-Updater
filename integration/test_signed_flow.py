@@ -18,6 +18,7 @@ from updater.repository import (ALIAS, RepositoryError, command, create_key,
     init_test, key_fingerprint, publish_test, prune_test, read_object)
 from updater.staging import sha256_file, stage
 from updater.migrated import update_preview
+from updater.cleanup import prune_migrated
 
 
 PACKAGE = "com.nyxorlabs.fixture"
@@ -233,3 +234,7 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(set(latest), {PACKAGE, second_id})
             self.assertEqual(sha256_file(exported / second_apk.name), sha256_file(second_apk))
             self.assertEqual(sha256_file(exported / new_apk.name), sha256_file(new_apk))
+
+            # Real signed v2 timestamps must be accepted by offline cleanup.
+            self.assertEqual(prune_migrated(legacy, secrets, private, public,
+                                            preview_stage, [app, second]), [])

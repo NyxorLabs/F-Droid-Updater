@@ -33,6 +33,7 @@ class CleanupTests(unittest.TestCase):
                 apk.write_bytes(bytes([n]))
                 digest = sha256_file(apk)
                 records[p] = {app.id: {digest: (apk.name, digest, 1, n+1)}}
+                (p / "index-v2.json").write_text(json.dumps({"repo":{"timestamp":(now-MIN_AGE-100+n)*1000}}))
                 os.utime(p, (now-MIN_AGE-100+n, now-MIN_AGE-100+n))
                 snapshots.append(p)
             (public / "current").symlink_to(snapshots[-1].relative_to(public))
@@ -59,6 +60,15 @@ class CleanupTests(unittest.TestCase):
                 with self.assertRaises(RepositoryError):
                     prune_migrated(*args, apply=True, now=now)
                 (snapshots[0]/"unknown.txt").unlink()
+                # Directory mtime changed; signed timestamp still determines age.
+                os.utime(snapshots[0], (now, now))
+                index = snapshots[0] / "index-v2.json"
+                valid = index.read_text()
+                index.write_text(json.dumps({"repo":{"timestamp":(now+301)*1000}}))
+                with self.assertRaises(RepositoryError):
+                    prune_migrated(*args, apply=True, now=now)
+                self.assertTrue(cached.exists())
+                index.write_text(valid)
                 self.assertEqual(prune_migrated(*args, apply=True, now=now),plan)
                 self.assertFalse(cached.exists())
                 self.assertFalse(snapshots[0].exists())

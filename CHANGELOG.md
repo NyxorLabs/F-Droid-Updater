@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.1.1
+
+- Rank cleanup snapshots by authenticated v2 repository timestamps instead of mutable directory modification times.
+- Preserve ties at the backup cutoff; reject invalid or future signed timestamps and unknown current files before any deletion.
+- Extend regression coverage for changed directory mtime and invalid timestamps, plus offline real signed snapshot dry run.
+
 ## 2.0.0-rc.1
 
 - Add dry-run migrated snapshot and proven expired staging cleanup, with explicit apply and scheduler opt-in. Preserve current, two backups and snapshots younger than 48 hours.
