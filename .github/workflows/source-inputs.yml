@@ -1,7 +1,5 @@
 name: Verify remaining Alpine and ACME inputs (no publication)
 on:
-  push:
-    branches: ['release/source-review']
   workflow_dispatch:
 
 permissions:

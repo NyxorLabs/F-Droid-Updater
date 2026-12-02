@@ -1,0 +1,58 @@
+name: Review four Alpine exceptions (no publication)
+on:
+  push:
+    branches: ['release/source-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exceptions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests-license -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46927150975
+          name: license-evidence-2a4420d7e9367b960872e92ec3f0c493e2d47f89
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46935366364
+          name: source-inputs-f04a8f4a5a45ec3f0c3f787173caa4843c424ed0
+          path: previous
+      - name: Verify evidence binding
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum -c SHA256SUMS)
+          (cd evidence/runtime && sha256sum -c SHA256SUMS)
+          (cd previous && sha256sum -c SHA256SUMS)
+          cmp evidence/candidate-checksums.txt previous/candidate-checksums.txt
+          cmp evidence/source-commit.txt previous/source-commit.txt
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          lookup = Path("evidence/alpine-source-lookup.json").read_bytes()
+          prior = json.loads(Path("previous/alpine-inputs.json").read_text())
+          assert prior["lookup_sha256"] == hashlib.sha256(lookup).hexdigest()
+          assert {r["origin"] for r in prior["sources"] if r["status"] in ("manual_review", "partial")} == {"alpine-base", "alpine-keys", "musl", "libyuv"}
+          PY
+      - name: Verify four exceptions
+        run: |
+          mkdir -p exceptions
+          python3 -u scripts/verify-alpine-distfiles.py evidence exceptions/alpine-exceptions.json \
+            --only alpine-base alpine-keys musl libyuv --budget-seconds 240
+          cp evidence/candidate-checksums.txt evidence/source-commit.txt exceptions/
+          (cd exceptions && sha256sum alpine-exceptions.json candidate-checksums.txt source-commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpine-exceptions-${{ github.sha }}
+          path: exceptions/
+          if-no-files-found: error
+          retention-days: 30
