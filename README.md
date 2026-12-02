@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.2 — release candidate.**
+**Current version: 2.0.0-rc.2.1 — release candidate.**
 
 ## Scope of this release
 
@@ -17,6 +17,8 @@ Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Androi
 RC.1.3 fixes relative redirects behind a TLS reverse proxy. Update the bind-mounted nginx/migration.conf as well as Compose image tags when upgrading.
 
 RC.1.4 adds an offline `migration-check` command for initialized repositories and isolated restored copies. It checks the original signing identity, signed APK inventory, current snapshot and saved publication floor without publishing or deleting files. See [deployment and recovery](docs/DEPLOYMENT.md). RC.2 adds a separate fresh-install bootstrap that generates a new trusted baseline; see [fresh installation](docs/FRESH-INSTALL.md). It does not modify existing migrated installations.
+
+RC.2.1 automatically creates connection links and QR images from the verified repository URL and certificate fingerprint for baselines without legacy onboarding files. An existing RC.2 repository without both files refreshes its signed snapshot on the next successful cycle. Existing authenticated legacy helpers remain unchanged.
 
 ## System package security updates
 

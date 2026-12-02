@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-rc.2.1
+
+- Generate onboarding link and QR image from verified repository identity after indexing, without exposing credentials or indexing helpers as apps.
+- Publish a new signed snapshot for existing RC.2 repositories missing both helpers; reject unexpected changed generated helpers and preserve authenticated legacy helpers.
+- Report onboarding state in migration-check; exercise new and upgraded repositories and tamper rejection in integration tests.
+- Validate bootstrap and fresh Compose combinations in CI.
+
 ## 2.0.0-rc.2
 
 - Add explicit fresh-init for a new repository with independently pinned APK signers and required upstream GPG checks. Create a new signing identity and signed baseline atomically, refusing to overwrite initialized data.

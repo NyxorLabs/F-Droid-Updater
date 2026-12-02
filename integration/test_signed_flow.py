@@ -20,6 +20,7 @@ from updater.staging import sha256_file, stage
 from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
 from updater.fresh import fresh_init
+from updater.onboarding import connection_files
 
 
 PACKAGE = "com.nyxorlabs.fixture"
@@ -296,3 +297,24 @@ class SignedFlow(unittest.TestCase):
                              fresh["fingerprint"])
             self.assertEqual(sha256_file(fu / "current" / new_apk.name), sha256_file(new_apk))
             self.assertEqual(prune_migrated(fresh_legacy, fresh_secrets, fp, fu, fs, [app]), [])
+            # New bootstrap and RC.2 upgrade use the same verified identity.
+            helpers = connection_files(read_object(fresh_secrets / "migration.json"))
+            for name, content in helpers.items():
+                self.assertEqual((fu / "current" / name).read_bytes(), content)
+            self.assertEqual(check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])["onboarding"],
+                             "generated")
+            for name in helpers:
+                (fu / "current" / name).unlink()
+            old_fresh = (fu / "current").readlink()
+            self.assertEqual(check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])["onboarding"],
+                             "missing")
+            self.assertEqual(update_preview(fresh_legacy, fresh_secrets, fp, fu, fs,
+                                            [app], client_for(4, new_apk)), "published")
+            self.assertNotEqual((fu / "current").readlink(), old_fresh)
+            for name, content in helpers.items():
+                self.assertEqual((fu / "current" / name).read_bytes(), content)
+            (fu / "current" / "repo-link.txt").write_text("wrong")
+            with self.assertRaises(RepositoryError):
+                check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])
+            with self.assertRaises(RepositoryError):
+                update_preview(fresh_legacy, fresh_secrets, fp, fu, fs, [app], client_for(4, new_apk))

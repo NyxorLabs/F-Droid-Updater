@@ -1,7 +1,7 @@
 FROM debian:13-slim AS base
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
-    python3 python3-yaml ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg \
+    python3 python3-yaml ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater
@@ -29,6 +29,6 @@ USER 10001:10001
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.0.0-rc.2"
+LABEL org.opencontainers.image.version="2.0.0-rc.2.1"
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["validate"]

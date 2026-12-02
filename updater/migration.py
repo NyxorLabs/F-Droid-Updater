@@ -14,6 +14,7 @@ from .apk import inspect_apk, validate_policy, atomic_json
 from .repository import (RepositoryError, command, key_fingerprint, locked,
                          read_object, valid_url, verify_index, check_index)
 from .staging import sha256_file
+from .onboarding import connection_files, write_connection
 
 APK_NAME = r"[A-Za-z0-9][A-Za-z0-9_.+-]*\.apk"
 HEX = r"[0-9a-f]{64}"
@@ -330,6 +331,9 @@ def prepare(source, secret_dir, private, public, apps, auditor=audit, generator=
                 if target.stat().st_size != item["size"] or sha256_file(target) != item["sha256"]:
                     raise RepositoryError("Legacy helper changed during copy")
                 target.chmod(0o644)
+            if not report.get("public_helpers"):
+                data, _ = credentials(secret_dir)
+                write_connection(temp_export, connection_files(data))
             atomic_json(work / "migration-report.json", report)
             link.symlink_to(temp_export.relative_to(public), target_is_directory=True)
             os.replace(link, current)

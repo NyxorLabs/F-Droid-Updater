@@ -12,6 +12,7 @@ from .apk import atomic_json, inspect_apk, validate_policy, VerificationError
 from .config import ConfigError, load_config
 from .github import GitHub, TransferError
 from .upstream import verify_release
+from .onboarding import connection_files, connection_state, write_connection
 from .migration import (audit, credentials, disjoint, export_public, generate,
                         inventory, public_asset, safe_copy_tree, signed_json)
 from .repository import RepositoryError, locked, read_object, verify_index
@@ -107,7 +108,10 @@ def check_migrated(source, secrets, private, public, apps):
             if (path.is_symlink() or not path.is_file() or path.stat().st_size != item["size"]
                     or sha256_file(path) != item["sha256"]):
                 raise RepositoryError("Published onboarding file mismatch")
-        return {"status": "verified", "repo_url": data["repo_url"],
+        onboarding = "legacy"
+        if not report["public_helpers"]:
+            onboarding = "generated" if connection_state(current, connection_files(data)) else "missing"
+        return {"status": "verified", "onboarding": onboarding, "repo_url": data["repo_url"],
                 "fingerprint": data["fingerprint"], "snapshot": current.name,
                 "applications": {p: {"versions": len(v), "max_version_code": high[p][3]}
                                  for p, v in existing.items()}}
@@ -165,6 +169,8 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                 if (path.is_symlink() or not path.is_file() or path.stat().st_size != item["size"]
                         or sha256_file(path) != item["sha256"]):
                     raise RepositoryError("Published onboarding file mismatch")
+            generated = connection_files(data) if not report["public_helpers"] else {}
+            has_connection = connection_state(current, generated) if generated else True
             github = client or GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
             expected = {p: dict(v) for p, v in existing.items()}
             paths = {v[1]: current / v[0] for vv in existing.values() for v in vv.values()}
@@ -198,7 +204,8 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                 raise RepositoryError("At least one application failed; public snapshot preserved")
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
-            if expected == existing and time.time() - (current / "entry.jar").stat().st_mtime < 86400:
+            if (has_connection and expected == existing
+                    and time.time() - (current / "entry.jar").stat().st_mtime < 86400):
                 return "unchanged"
             # Names remain stable for legacy APKs; new APKs retain upstream names.
             records = [v for vv in expected.values() for v in vv.values()]
@@ -242,6 +249,8 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                     if sha256_file(target) != item["sha256"] or target.stat().st_size != item["size"]:
                         raise RepositoryError("Onboarding file changed")
                     target.chmod(0o644)
+                if generated:
+                    write_connection(candidate, generated)
                 if stop.is_set():
                     raise SchedulerError("Shutdown requested")
                 link.symlink_to(candidate.relative_to(public), target_is_directory=True)

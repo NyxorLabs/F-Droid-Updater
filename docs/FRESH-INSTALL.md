@@ -15,7 +15,7 @@ This is a release-candidate installation path for an entirely new repository. Do
        docker compose -f compose.bootstrap.yml pull
        docker compose -f compose.bootstrap.yml run --rm --no-deps updater --repo-url https://fdroid.example.org/fdroid/repo --repo-name "My F-Droid" fresh-init
 
-   The new private signing key and signed baseline are created together in fresh-data/initialized. Back up this directory securely immediately. The command prints the public connection URL and fingerprint, not passwords. It refuses to overwrite an existing initialization. If interrupted and a .fresh-* directory remains, inspect it privately before retrying; never delete an initialized key to retry. The bootstrap does not serve any HTTP traffic. Connection uses the printed URL; landing-page connection link and QR generation for fresh repositories are pending.
+   The new private signing key and signed baseline are created together in fresh-data/initialized. Back up this directory securely immediately. The command prints the public connection URL and fingerprint, not passwords. It refuses to overwrite an existing initialization. If interrupted and a .fresh-* directory remains, inspect it privately before retrying; never delete an initialized key to retry. The bootstrap does not serve any HTTP traffic. Connection uses the printed URL. From RC.2.1, the public snapshot also includes a generated link and QR code. Existing RC.2 fresh installations can upgrade without reinitializing: run a successful migration-cycle with RC.2.1, then migration-check should report onboarding: generated.
 
 4. Prepare the isolated public snapshot and validate one cycle (never use the existing production project name):
 

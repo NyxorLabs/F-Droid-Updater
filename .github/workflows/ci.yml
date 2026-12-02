@@ -24,6 +24,9 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose -f compose.yml -f compose.scheduler.yml config --quiet
+          docker compose -f compose.bootstrap.yml config --quiet
+          docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml --profile preview config --quiet
+          docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml -f compose.migration.scheduler.yml --profile preview config --quiet
           docker compose -f compose.migration.yml --profile preview config --quiet
           docker compose -f compose.migration.yml -f compose.migration.scheduler.yml --profile preview config --quiet
           FDROID_BIND_ADDRESS=127.0.0.1 docker compose -f compose.migration.yml -f compose.migration.scheduler.yml -f compose.production.yml --profile preview config --quiet

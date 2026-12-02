@@ -2,7 +2,7 @@
 name: fdroid-bootstrap
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.2
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.2.1
     command: ["validate"]
     read_only: true
     tmpfs:
