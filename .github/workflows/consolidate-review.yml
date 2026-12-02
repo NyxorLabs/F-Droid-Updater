@@ -1,7 +1,5 @@
 name: Consolidate review and validate saved images
 on:
-  push:
-    branches: ['release/source-review']
   workflow_dispatch:
 permissions:
   contents: read
