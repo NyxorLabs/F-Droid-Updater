@@ -17,7 +17,7 @@ from updater.migration import audit, prepare, signed_json, inventory
 from updater.repository import (ALIAS, RepositoryError, command, create_key,
     init_test, key_fingerprint, publish_test, prune_test, read_object)
 from updater.staging import sha256_file, stage
-from updater.migrated import update_preview
+from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
 
 
@@ -238,3 +238,35 @@ class SignedFlow(unittest.TestCase):
             # Real signed v2 timestamps must be accepted by offline cleanup.
             self.assertEqual(prune_migrated(legacy, secrets, private, public,
                                             preview_stage, [app, second]), [])
+
+            # Simulate restore to independent paths, preserving the public symlink.
+            restored = root / "restored"
+            restored.mkdir()
+            for item in (legacy, secrets, private, public):
+                shutil.copytree(item, restored / item.name, symlinks=True)
+            rp, ru = restored / private.name, restored / public.name
+            args = (restored / legacy.name, restored / secrets.name, rp, ru, [app, second])
+            before = (rp / "published-floor.json").read_bytes()
+            result = check_migrated(*args)
+            self.assertEqual(result["status"], "verified")
+            self.assertEqual(result["fingerprint"], fingerprint)
+            self.assertEqual(result["applications"][PACKAGE]["max_version_code"], 4)
+            self.assertEqual((rp / "published-floor.json").read_bytes(), before)
+            # Missing floor, older signed snapshot and altered APK must fail.
+            floor = rp / "published-floor.json"
+            floor.unlink()
+            with self.assertRaises(RepositoryError):
+                check_migrated(*args)
+            floor.write_bytes(before)
+            pointer = ru / "current"
+            saved = pointer.readlink()
+            pointer.unlink()
+            pointer.symlink_to(old_link)
+            with self.assertRaises(RepositoryError):
+                check_migrated(*args)
+            pointer.unlink()
+            pointer.symlink_to(saved)
+            (pointer / new_apk.name).write_bytes(b"tampered")
+            with self.assertRaises(RepositoryError):
+                check_migrated(*args)
+            self.assertEqual(sha256_file(exported / new_apk.name), sha256_file(new_apk))

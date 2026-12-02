@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.1.3 — release candidate.**
+**Current version: 2.0.0-rc.1.4 — release candidate.**
 
 ## Scope of this release
 
@@ -15,6 +15,8 @@ Alpha.2 adds stable release discovery through the GitHub API, bounded HTTPS down
 Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Android application ID checks, a persistent versionCode/digest ledger, and logical quarantine decisions. APKs are never re-signed. Alpha.4 builds signed test-only F-Droid snapshots using Debian fdroidserver, rechecks the approved package bytes, validates the signed entry and exact indexed package set, then atomically switches a local current symlink. Alpha.5 adds per-app retention and explicit test-only cleanup. Alpha.6 adds a serial test-only scheduler, persistent status, structured logs and optional guarded cleanup. Alpha.7 adds offline migration audit, candidate regeneration using the original repository key and isolated localhost-only Nginx preview. Production cutover and scheduling are not enabled.
 
 RC.1.3 fixes relative redirects behind a TLS reverse proxy. Update the bind-mounted nginx/migration.conf as well as Compose image tags when upgrading.
+
+RC.1.4 adds an offline `migration-check` command for initialized repositories and isolated restored copies. It checks the original signing identity, signed APK inventory, current snapshot and saved publication floor without publishing or deleting files. See [deployment and recovery](docs/DEPLOYMENT.md). Fresh production initialization without an existing signed baseline remains unsupported.
 
 ## System package security updates
 

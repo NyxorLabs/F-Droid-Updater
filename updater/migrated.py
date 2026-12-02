@@ -79,6 +79,40 @@ def verify_current(repo, data, apps):
     return expected
 
 
+def check_migrated(source, secrets, private, public, apps):
+    """Offline integrity check of an initialized repository or restored copy.
+
+    Never initialize, publish, prune or advance the publication floor.
+    The existing private lock serializes this check with repository writers.
+    """
+    source, secrets, private, public = disjoint(source, secrets, private, public)
+    if not private.is_dir() or not public.is_dir():
+        raise RepositoryError("Missing managed repository roots")
+    with locked(private):
+        current = current_path(private, public)
+        data, _ = credentials(secrets)
+        with tempfile.TemporaryDirectory(prefix="recovery-check-") as tmp:
+            report, baseline, _ = audit(source, secrets, apps, Path(tmp), require_pins=True)
+        existing = verify_current(current, data, apps)
+        high = latest_records(existing)
+        assert_floor(high, latest_records(baseline))
+        floor = read_object(private / FLOOR)
+        if floor.get("fingerprint") != data["fingerprint"] or not isinstance(floor.get("packages"), dict):
+            raise RepositoryError("Missing or incompatible publication floor")
+        # A truncated floor must not silently permit a rollback of baseline apps.
+        assert_floor(floor["packages"], latest_records(baseline))
+        assert_floor(high, floor["packages"])
+        for name, item in report["public_helpers"].items():
+            path = current / name
+            if (path.is_symlink() or not path.is_file() or path.stat().st_size != item["size"]
+                    or sha256_file(path) != item["sha256"]):
+                raise RepositoryError("Published onboarding file mismatch")
+        return {"status": "verified", "repo_url": data["repo_url"],
+                "fingerprint": data["fingerprint"], "snapshot": current.name,
+                "applications": {p: {"versions": len(v), "max_version_code": high[p][3]}
+                                 for p, v in existing.items()}}
+
+
 def select_update(app, versions, asset, path, digest):
     """Only a genuinely newer version can add bytes; known older releases are no-ops."""
     info = inspect_apk(path)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.1.4
+
+- Add offline migration-check for initialized migrated repositories and isolated restored copies. Require the original signing identity, verified current indexes/APKs, preserved onboarding files and a compatible publication floor.
+- Test restoring independent fixture directories, missing floor, an older signed snapshot and modified APK bytes. No change to the live publishing or retention policy.
+- Document recovery validation and remaining limitations.
+
 ## 2.0.0-rc.1.3
 
 - Return relative Nginx redirects behind the TLS reverse proxy, preserving the public HTTPS origin instead of exposing internal port 8080.

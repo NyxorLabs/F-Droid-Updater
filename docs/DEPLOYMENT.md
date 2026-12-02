@@ -9,3 +9,16 @@ Use the existing /opt/fdroid-updater directory and project fdroid-migration. Kee
 5. Before any new publication, a failed cutover can be reverted by restoring the old proxy target and restarting the old updater. Once a newer snapshot is served, do not blindly revert clients to an older index or remove newly published apps: freeze updates, repair the new service or restore a verified snapshot at or above the publication floor. Keep the previous old service and backups for controlled recovery. Never rotate or expose the signing key during rollback.
 
 RC.1 does not perform the switch automatically. RC.1.2 and later use matching updater and patched web images from the existing GHCR package. Both images are scanned by CI; fixable HIGH/CRITICAL findings block publication, but unfixed findings may remain. Keep the existing Compose production overrides and local configuration when upgrading. Pull both images before recreating web; do not delete the previous image until the new service is confirmed. The proxy must terminate TLS, and the bind address must not be a public interface.
+
+
+## Recovery validation (RC.1.4)
+
+Keep a consistent, access-controlled backup of the local application configuration, Compose overrides, legacy-copy, signing credentials and all four named volumes (migration-private, migration-public, preview-staging, preview-state). Pause the updater when taking the backup; the web service may continue to serve its immutable current snapshot. Preserve relative symlinks, permissions and ownership, and keep the independently trusted fingerprint and latest publication evidence separately. Never publish backup archives or signing material.
+
+After upgrading to RC.1.4, use the offline base Compose file to check the initialized repository, preferably with the scheduler stopped:
+
+    docker compose -f compose.migration.yml run --rm --no-deps updater migration-check
+
+The command does not download, publish, prune or rewrite the floor. It uses the private writer lock and temporary audit files; it requires an existing initialized publication floor. For recovery rehearsal, restore all files and volumes into a separate directory and a distinct Compose project with no live mounts, no network and no exposed web port. Run the same command against that copy, using an explicit unique project name. Do not run migration-prepare to restore a previously published repository.
+
+A verified result confirms consistency with the saved floor and original signed baseline, not that the backup is newer than every index a client has ever seen. Compare the restored fingerprint, signed URL and package versions/digests against independent evidence of the latest live publication before any cutover. A stale but internally consistent backup may still pass. Do not switch production traffic to an older index or erase the publication floor to bypass a failure. The command does not restore data automatically.
