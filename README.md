@@ -6,7 +6,7 @@
 
 Self-hosted F-Droid repository for Android applications published on GitHub. Automatically mirror selected APK releases, verify developer signatures, sign the repository indexes and serve updates to F-Droid clients. The original APKs are not modified or re-signed.
 
-**Current version: 2.0.0-rc.3.2 (release candidate).** Not yet a stable release.
+**Current version: 2.0.0-rc.3.3 (release candidate).** Not yet a stable release.
 
 ## Features
 
@@ -14,7 +14,7 @@ Self-hosted F-Droid repository for Android applications published on GitHub. Aut
 - Android signing certificate pinning, package and version verification, SHA-256 checks and optional detached OpenPGP verification (mandatory for the configured v2rayNG F-Droid package).
 - Signed F-Droid indexes, atomic snapshot publication and guarded cleanup.
 - Responsive Russian/English repository page, app catalog, APK links and QR code.
-- Configurable name, description and icon without changing the repository identity.
+- Configurable name, description and transparent PNG icon without changing the repository identity; the browser favicon follows the selected icon.
 - Docker Compose deployment, healthchecks, logs and offline integrity verification.
 - Migration using an existing repository key and signed history.
 

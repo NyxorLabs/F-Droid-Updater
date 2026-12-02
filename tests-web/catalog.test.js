@@ -43,3 +43,20 @@ test("language selection, translations and safe repository icon", () => {
   for (const path of ["https://evil.invalid/icon.png","/icons/../icon.png","/icons/icon.png?x","//evil.invalid/icon.png"])
     assert.equal(safeIcon(path),null);
 });
+
+test("favicon uses only local PNGs and a validated cache version", () => {
+  const {faviconUrl} = require("../web/repository.js");
+  const a = "a".repeat(64), b = "b".repeat(64);
+  const icons = {
+    "ru-RU": {name:"/icons/ru.png",sha256:a},
+    "en-US": {name:"/icons/en.png",sha256:b}
+  };
+  assert.equal(faviconUrl(icons,"ru"),"/fdroid/repo/icons/ru.png?v="+a);
+  assert.equal(faviconUrl(icons,"en"),"/fdroid/repo/icons/en.png?v="+b);
+  assert.equal(faviconUrl({name:"icon.png",sha256:"&bad=1"}),"/fdroid/repo/icons/icon.png");
+  assert.equal(faviconUrl({name:"/icons/icon.png",sha256:a}),"/fdroid/repo/icons/icon.png?v="+a);
+  assert.equal(faviconUrl({name:"/icons/icon.png",sha256:b}),"/fdroid/repo/icons/icon.png?v="+b);
+  for (const name of ["https://evil.invalid/icon.png","/icons/../icon.png","/icons/icon.png?bad","//evil.invalid/icon.png"])
+    assert.equal(faviconUrl({name,sha256:a}),null);
+  assert.equal(faviconUrl(null),null);
+});

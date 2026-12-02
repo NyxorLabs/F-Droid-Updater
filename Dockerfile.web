@@ -6,4 +6,4 @@ COPY web/ /srv/landing/
 COPY nginx/migration.conf /etc/nginx/conf.d/default.conf
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater Web"
-LABEL org.opencontainers.image.version="2.0.0-rc.3.2"
+LABEL org.opencontainers.image.version="2.0.0-rc.3.3"

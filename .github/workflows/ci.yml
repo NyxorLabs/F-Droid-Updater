@@ -58,6 +58,16 @@ jobs:
           grep -q 'function catalog' /tmp/fdroid-repository.js
           curl -fsS http://127.0.0.1:18789/assets/repository.css -o /tmp/fdroid-repository.css
           test -s /tmp/fdroid-repository.css
+          grep -q 'id="repo-favicon"' /tmp/fdroid-index.html
+          curl -fsS -D /tmp/fdroid-favicon-headers http://127.0.0.1:18789/assets/favicon.svg -o /tmp/fdroid-favicon.svg
+          grep -qi '^Content-Type: image/svg+xml' /tmp/fdroid-favicon-headers
+          test -s /tmp/fdroid-favicon.svg
+          curl -fsSL --max-redirs 2 http://127.0.0.1:18789/favicon.ico -o /tmp/fdroid-favicon-fallback.svg
+          cmp /tmp/fdroid-favicon.svg /tmp/fdroid-favicon-fallback.svg
+          docker exec fdroid-web-ci mkdir -p /srv/fdroid/current/icons
+          docker exec fdroid-web-ci sh -c 'printf test-icon > /srv/fdroid/current/icons/icon.png'
+          curl -fsSL --max-redirs 2 http://127.0.0.1:18789/favicon.ico -o /tmp/fdroid-custom-favicon.png
+          test "$(cat /tmp/fdroid-custom-favicon.png)" = test-icon
           curl -fsSI http://127.0.0.1:18789/ -o /tmp/fdroid-headers
           grep -qi 'Content-Security-Policy:' /tmp/fdroid-headers
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/index.html)" = 404

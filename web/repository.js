@@ -11,15 +11,29 @@ function chooseLanguage(requested, browser) {
   return typeof browser === "string" && /^ru(?:-|$)/i.test(browser) ? "ru" : "en";
 }
 
+function iconItem(icon, lang = "ru") {
+  if (icon && typeof icon === "object" && !icon.name)
+    return icon[lang === "ru" ? "ru-RU" : "en-US"] || icon[lang] ||
+      icon["en-US"] || Object.values(icon)[0];
+  return icon;
+}
+
 function safeIcon(icon, lang = "ru") {
-  let item = icon;
-  if (item && typeof item === "object" && !item.name)
-    item = item[lang === "ru" ? "ru-RU" : "en-US"] || item[lang] ||
-      item["en-US"] || Object.values(item)[0];
+  const item = iconItem(icon, lang);
   const name = typeof item === "string" ? item : item?.name;
   if (typeof name !== "string") return null;
   if (/^[A-Za-z0-9][A-Za-z0-9_.+-]*\.png$/.test(name)) return REPO + "icons/" + name;
   return /^\/icons(?:-[0-9]+)?\/[A-Za-z0-9][A-Za-z0-9_.+-]*\.png$/.test(name) ? REPO + name.slice(1) : null;
+}
+
+// Use only the already validated same-origin PNG path. Its signed metadata
+// supplies a content hash for browser cache invalidation when branding changes.
+function faviconUrl(icon, lang = "ru") {
+  const path = safeIcon(icon, lang);
+  if (!path) return null;
+  const digest = iconItem(icon, lang)?.sha256;
+  return typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest)
+    ? path + "?v=" + digest : path;
 }
 
 function localized(value, fallback = "", lang = "ru") {
@@ -96,9 +110,15 @@ async function start() {
     const index = await response.json();
     $("repo-title").textContent = localized(index.repo?.name, "F-Droid", lang);
     $("repo-description").textContent = localized(index.repo?.description, t.description, lang);
-    const icon = safeIcon(index.repo?.icon, lang);
+    const icon = faviconUrl(index.repo?.icon, lang);
     if (icon) {
-      $("repo-icon").addEventListener("load", () => { $("repo-icon").hidden = false; });
+      $("repo-icon").addEventListener("load", () => {
+        $("repo-icon").hidden = false;
+        // Keep the generic favicon if the repository PNG cannot be loaded.
+        const favicon = $("repo-favicon");
+        favicon.type = "image/png";
+        favicon.href = icon;
+      }, {once: true});
       $("repo-icon").src = icon;
     }
     const items = catalog(index, lang);
@@ -142,7 +162,7 @@ async function start() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {catalog, connection, localized, safeApk, safeIcon, chooseLanguage, STRINGS};
+  module.exports = {catalog, connection, localized, safeApk, safeIcon, faviconUrl, chooseLanguage, STRINGS};
 } else {
   start();
 }

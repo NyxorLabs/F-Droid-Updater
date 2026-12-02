@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-rc.3.3
+
+- Use the repository's validated local PNG icon as the browser favicon once the image has loaded. Include the signed icon hash in the URL to refresh cached icons after branding changes.
+- Include a generic SVG fallback and support conventional favicon.ico requests with a redirect to the standard repository icon or generic fallback.
+- Preserve PNG alpha transparency. No new runtime dependencies, APK changes or signing format changes.
+- Test favicon path validation, cache invalidation and Nginx fallback routing.
+
 ## 2.0.0-rc.3.2
 
 - Replace the historical development-oriented README with user-facing installation, configuration and operation guidance, in English and Russian.
