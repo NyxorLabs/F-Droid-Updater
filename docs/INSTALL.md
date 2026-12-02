@@ -1,0 +1,51 @@
+# Simplified installation (RC.3)
+
+For a completely new repository on a Docker Compose v2 host. The original signed APKs are mirrored without re-signing. An existing repository with a trusted key must use the migration guide instead; never initialize its storage with this procedure.
+
+## 1. Configure
+
+Create a dedicated directory (for example /opt/fdroid-fresh). Copy compose.install.yml as compose.yml, apps.example.yml and install.env.example from the same release. Copy install.env.example to .env and edit it. Use a unique COMPOSE_PROJECT_NAME that has never been used for another repository. Choose the real public HTTPS repository URL ending in /repo or /fdroid/repo, a private bind address reachable by your TLS reverse proxy, and the port, name, description and interval. The default listener is localhost, not the public internet.
+
+Edit apps.example.yml to list the required GitHub applications. Every initial APK must have an independently verified signer_sha256 pin. Example pins are deliberately null. For an app requiring detached GPG verification, provide its independently trusted primary fingerprint and public key. Do not fetch a signing key from the release being verified and trust it automatically.
+
+Create the following directory as root from the installation directory:
+
+    install -d -o 10001 -g 10001 -m 0700 fresh-data fresh-data/upstream
+    chmod 600 .env
+    chmod 644 apps.example.yml
+
+Place trusted GPG public keys at fresh-data/upstream/<application-id>.asc, readable by UID 10001. The v2rayNG F-Droid package requires GPG. Optionally add fresh-data/repo-icon.png (static PNG, 16–1024 pixels per side, up to 2 MiB), readable by UID 10001. The setup command automatically uses this icon if present. Do not put secret tokens or passwords in apps.example.yml.
+
+## 2. Install once
+
+    docker compose pull
+    docker compose run --rm setup
+
+The setup service is excluded from normal startup. Run it explicitly, never enable its profile globally or start the updater concurrently. It checks that its four named volumes are empty, verifies releases, creates a new signing identity and baseline in fresh-data/initialized, prepares the signed public repository, performs a verified update cycle and checks the floor. Success prints status=installed and a connection URL with fingerprint. Back up the entire initialized directory, configuration and named volumes securely before starting normal services.
+
+If setup fails after generating a key, do not delete the key or run setup again. Preserve all data. Inspect the failed phase and status with docker compose run --rm --no-deps updater status if the baseline exists. If preparation failed before publication, recover using migration-prepare only after verifying that no current snapshot/floor exists and no writer is running. If the current snapshot was prepared, use migration-cycle followed by migration-check. Never reprepare an initialized publication floor. The setup operation is not an automatic recovery or migration tool.
+
+## 3. Start
+
+After successful setup:
+
+    docker compose up -d
+    docker compose ps
+    docker compose logs --tail=50 updater
+    docker compose exec updater python3 -m updater status
+
+The updater starts an immediate cycle, then waits the configured interval. The web service is independent of upstream availability and serves the last published snapshot. Its healthcheck only confirms HTTP availability of entry.jar, not cryptographic integrity. Configure your reverse proxy to terminate TLS for the chosen repository URL and forward to the private HTTP port. Verify the signed fingerprint independently and add the repository in F-Droid. A local HTTP test is not a substitute for testing the HTTPS client connection.
+
+## 4. Operate and update
+
+Stop the updater before manual maintenance, backup or changes to configuration:
+
+    docker compose stop updater
+    docker compose run --rm --no-deps updater migration-check
+    docker compose run --rm --no-deps updater migration-prune
+
+The cleanup command is a dry run. Apply only after reviewing the plan with --apply migration-prune. Optional scheduled cleanup is enabled by adding --auto-prune before migration-serve in the updater command. Resume with docker compose up -d. For branding changes see FRESH-INSTALL.md.
+
+For an image upgrade, back up configuration and all data, change the two version tags to the desired release (including setup), pull and recreate services after an offline integrity check. Do not run setup again. Web assets and Nginx routing are now included in the web image; no separate web directory is needed.
+
+Never use docker compose down -v for an existing repository, as that deletes managed history and state. The original key, baseline, application pins and volumes are all required for recovery. Keep the installation directory private; do not mount it into the web container.

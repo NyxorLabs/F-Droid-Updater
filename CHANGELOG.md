@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-rc.3
+
+- Add a standalone installation Compose file and example environment configuration, with an explicit one-time setup service and ordinary updater/web services.
+- Add fresh-install to initialize a new key and baseline, prepare a signed public snapshot, complete the first verified update and validate the publication floor. Refuse nonempty repository volumes; never overwrite existing signing identities.
+- Bundle landing-page assets and Nginx configuration into the web image. Preserve old bind-mounted deployment compatibility.
+- Add web readiness checks and bounded log rotation. Keep automatic cleanup opt-in.
+- Test the one-command installation and refusal to reinitialize in the genuine APK integration test; test packaged web routing in CI.
+
 ## 2.0.0-rc.2.3
 
 - Apply optional owner-controlled branding to an existing repository during the normal verified publication cycle, preserving signing identity, URL, APK retention and connection files.

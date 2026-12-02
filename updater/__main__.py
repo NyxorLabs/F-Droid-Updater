@@ -41,7 +41,7 @@ def main(argv=None):
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init", "fresh-install"])
     args = parser.parse_args(argv)
     if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
         parser.error("--app is only valid for discover, stage, inspect or verify")
@@ -85,6 +85,23 @@ def main(argv=None):
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.command == "fresh-install":
+        import json
+        from .fresh import DEFAULT_DESCRIPTION
+        from .install import fresh_install
+        if not args.repo_url:
+            parser.error("fresh-install requires --repo-url")
+        try:
+            print(json.dumps(fresh_install(
+                args.config, args.fresh_root, args.migration_private, args.migration_public,
+                args.staging, args.state, args.repo_url, args.repo_name, args.interval,
+                description=(args.repo_description if args.repo_description is not None
+                             else DEFAULT_DESCRIPTION), icon=args.repo_icon), indent=2, sort_keys=True))
+            return 0
+        except (ConfigError, RepositoryError, VerificationError, SelectionError, TransferError,
+                SchedulerError, OSError) as exc:
+            print(f"Fresh install: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command == "fresh-init":
         import json
         from .fresh import fresh_init, DEFAULT_DESCRIPTION

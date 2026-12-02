@@ -20,6 +20,7 @@ from updater.staging import sha256_file, stage
 from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
 from updater.fresh import fresh_init
+from updater.install import fresh_install
 from updater.onboarding import connection_files
 
 
@@ -358,3 +359,25 @@ class SignedFlow(unittest.TestCase):
                 check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])
             with self.assertRaises(RepositoryError):
                 update_preview(fresh_legacy, fresh_secrets, fp, fu, fs, [app], client_for(4, new_apk))
+
+            # Single-command installation creates a distinct identity and signed floor.
+            install_root = root / "install-root"
+            ip, iu, istage, istate = (root / n for n in
+                ("install-private", "install-public", "install-staging", "install-state"))
+            for directory in (install_root, ip, iu, istage, istate):
+                directory.mkdir()
+            install_config = root / "install-apps.yml"
+            install_config.write_text(yaml.safe_dump({"apps": [vars(app)]}))
+            install_args = (install_config, install_root, ip, iu, istage, istate, URL, "Install fixture")
+            installed = fresh_install(*install_args, client=client_for(4, new_apk))
+            self.assertEqual(installed["status"], "installed")
+            self.assertNotEqual(installed["fingerprint"], fresh["fingerprint"])
+            saved_key = sha256_file(install_root / "initialized/secrets/repo.keystore")
+            saved_snapshot = (iu / "current").readlink()
+            with self.assertRaises(RepositoryError):
+                fresh_install(*install_args, client=client_for(4, new_apk))
+            self.assertEqual(saved_key, sha256_file(install_root / "initialized/secrets/repo.keystore"))
+            self.assertEqual(saved_snapshot, (iu / "current").readlink())
+            self.assertEqual(check_migrated(install_root / "initialized/legacy",
+                install_root / "initialized/secrets", ip, iu, [app])["fingerprint"],
+                installed["fingerprint"])

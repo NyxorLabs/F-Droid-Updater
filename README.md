@@ -2,7 +2,17 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.2.3 — release candidate.**
+**Current version: 2.0.0-rc.3 — release candidate.**
+
+## Quick installation (RC.3)
+
+For a new repository, copy [compose.install.yml](compose.install.yml) as compose.yml into a dedicated installation directory, together with [apps.example.yml](apps.example.yml) and [install.env.example](install.env.example). Follow [the installation guide](docs/INSTALL.md) to configure trusted signer pins, the public HTTPS URL and file permissions.
+
+    docker compose pull
+    docker compose run --rm setup
+    docker compose up -d
+
+Setup explicitly creates a new signing identity and signed initial snapshot, completes a verified update cycle and refuses nonempty repository volumes. The web image includes the landing page and Nginx routing, so no additional web files are required. The regular services do not automatically initialize a repository. Existing migrations retain their previous Compose files; do not run setup on existing data.
 
 ## Scope of this release
 

@@ -1,4 +1,6 @@
-# Fresh installation (RC.2)
+# Fresh installation (RC.2 compatibility procedure)
+
+For new installations from RC.3, prefer [the simplified installation guide](INSTALL.md). This older multi-file procedure remains supported.
 
 This is a release-candidate installation path for an entirely new repository. Do not execute it in an existing migration directory. It uses a separate bootstrap, then the existing signed snapshot engine. The original APK files are not re-signed.
 
