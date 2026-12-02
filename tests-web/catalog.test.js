@@ -60,3 +60,14 @@ test("favicon uses only local PNGs and a validated cache version", () => {
     assert.equal(faviconUrl({name,sha256:a}),null);
   assert.equal(faviconUrl(null),null);
 });
+
+test("transparent repository logo and white QR quiet zone have separate styles", () => {
+  const css = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../web/repository.css"), "utf8");
+  const rule = selector => css.match(new RegExp("(?:^|[}\\s])" + selector + "\\{([^}]*)\\}"))?.[1] || "";
+  assert.ok(rule("img").includes("object-fit:contain"));
+  assert.doesNotMatch(rule("img"), /background|padding/);
+  assert.match(rule("#repo-icon"), /background:transparent/);
+  assert.match(rule("#repo-qr"), /background:white/);
+  assert.match(rule("#repo-qr"), /padding:6px/);
+});

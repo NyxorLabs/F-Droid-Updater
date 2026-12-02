@@ -1,7 +1,7 @@
 # Production fresh installation. Copy this file as compose.yml in a NEW directory.
 # Set a unique COMPOSE_PROJECT_NAME, and never run setup on existing repository volumes.
 x-updater: &updater
-  image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.3.3
+  image: ghcr.io/nyxorlabs/f-droid-updater:2.0.0-rc.3.4
   read_only: true
   tmpfs:
     - /tmp:mode=1777
@@ -76,7 +76,7 @@ services:
       - preview-staging:/staging
       - preview-state:/state
   web:
-    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.0.0-rc.3.3
+    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.0.0-rc.3.4
     restart: unless-stopped
     ports:
       - "${FDROID_BIND_ADDRESS:-127.0.0.1}:${FDROID_PORT:-18090}:8080"

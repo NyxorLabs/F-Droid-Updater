@@ -6,7 +6,7 @@
 
 Self-hosted F-Droid repository for Android applications published on GitHub. Automatically mirror selected APK releases, verify developer signatures, sign the repository indexes and serve updates to F-Droid clients. The original APKs are not modified or re-signed.
 
-**Current version: 2.0.0-rc.3.3 (release candidate).** Not yet a stable release.
+**Current version: 2.0.0-rc.3.4 (release candidate).** Not yet a stable release.
 
 ## Features
 

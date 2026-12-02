@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0-rc.3.4
+
+- Remove the white image background from repository branding. Keep the white background and padding only on the connection QR code, preserving its quiet zone.
+- Add a regression test for separate logo and QR styles. No changes to APKs, signing keys or repository data.
+
 ## 2.0.0-rc.3.3
 
 - Use the repository's validated local PNG icon as the browser favicon once the image has loaded. Include the signed icon hash in the URL to refresh cached icons after branding changes.
