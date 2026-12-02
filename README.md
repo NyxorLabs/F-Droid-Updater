@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.2.2 — release candidate.**
+**Current version: 2.0.0-rc.2.3 — release candidate.**
 
 ## Scope of this release
 
@@ -21,6 +21,8 @@ RC.1.4 adds an offline `migration-check` command for initialized repositories an
 RC.2.1 automatically creates connection links and QR images from the verified repository URL and certificate fingerprint for baselines without legacy onboarding files. An existing RC.2 repository without both files refreshes its signed snapshot on the next successful cycle. Existing authenticated legacy helpers remain unchanged.
 
 RC.2.2 adds optional repository description and PNG icon at fresh initialization, and a Russian/English landing page using repository index branding. The language follows browser preferences or an explicit language selector. Existing repository identities and signed metadata are not changed by the web UI.
+
+RC.2.3 adds optional branding.json and repo-icon.png inside the mounted private signing configuration directory. The next successful cycle publishes the desired name, description and icon in a verified signed snapshot without changing the repository key, URL or APK history. See [changing branding](docs/FRESH-INSTALL.md#changing-existing-branding-rc23).
 
 ## System package security updates
 

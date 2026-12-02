@@ -10,6 +10,7 @@ import uuid
 
 from .apk import atomic_json, inspect_apk, validate_policy, VerificationError
 from .config import ConfigError, load_config
+from .branding import load_branding, prepare_branding, branding_matches
 from .github import GitHub, TransferError
 from .upstream import verify_release
 from .onboarding import connection_files, connection_state, write_connection
@@ -204,7 +205,16 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                 raise RepositoryError("At least one application failed; public snapshot preserved")
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
-            if (has_connection and expected == existing
+            # Apply branding only inside the same verified publication transaction.
+            branding = load_branding(secrets)
+            if report["public_helpers"] and set(expected) - set(baseline):
+                legacy = dict(legacy, description="Official developer-signed Android APKs mirrored from GitHub. Detached upstream signatures verified where required.")
+            legacy = prepare_branding(source, secrets, legacy, work, branding)
+            current_meta = signed_json(current / "index-v1.jar", data["fingerprint"],
+                                       deprecated=True)["repo"]
+            branding_changed = bool(branding and not branding_matches(
+                current, current_meta, legacy, work / "icon.png"))
+            if (not branding_changed and has_connection and expected == existing
                     and time.time() - (current / "entry.jar").stat().st_mtime < 86400):
                 return "unchanged"
             # Names remain stable for legacy APKs; new APKs retain upstream names.
@@ -225,20 +235,17 @@ def update_preview(source, secrets, private, public, staging, apps, client=None,
                 if path.is_symlink():
                     raise RepositoryError("Unsafe public snapshot symlink")
                 if path.is_file() and len(rel.parts) > 1 and public_asset(rel, expected, set()):
-                    if rel.parts[0] == "diff":
+                    if rel.parts[0] == "diff" or (branding and rel.parts == ("icons", current_meta.get("icon"))):
                         continue
                     target = repo / rel
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(path, target)
-            icon = legacy.get("icon")
-            if not isinstance(icon, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*\.png", icon):
-                raise RepositoryError("Invalid legacy icon")
-            shutil.copyfile(source / "repo" / "icons" / icon, work / "icon.png")
-            # Legacy text advertised GPG for every APK; that is no longer accurate
-            # when apps with only Android signer verification are added.
-            if report["public_helpers"] and set(expected) - set(baseline):
-                legacy = dict(legacy, description="Official developer-signed Android APKs mirrored from GitHub. Detached upstream signatures verified where required.")
             generate(work, secrets, legacy, expected)
+            if branding:
+                candidate_meta = signed_json(repo / "index-v1.jar", data["fingerprint"],
+                                             deprecated=True)["repo"]
+                if not branding_matches(repo, candidate_meta, legacy, work / "icon.png"):
+                    raise RepositoryError("Generated repository branding differs from configuration")
             candidate = public / "snapshots" / ("candidate-" + uuid.uuid4().hex)
             link = public / (".next-" + uuid.uuid4().hex)
             try:

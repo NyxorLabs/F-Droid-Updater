@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.2.3
+
+- Apply optional owner-controlled branding to an existing repository during the normal verified publication cycle, preserving signing identity, URL, APK retention and connection files.
+- Trigger publication for changed branding even when no APK has changed. Reject invalid configuration and unsafe icon paths before publishing, and verify generated branding before switching the public snapshot.
+- Test signed metadata, icon replacement, unchanged subsequent cycles and invalid configuration preserving the previous snapshot.
+
 ## 2.0.0-rc.2.2
 
 - Configure name, description and sanitized PNG icon during fresh initialization.

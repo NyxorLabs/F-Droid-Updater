@@ -323,6 +323,36 @@ class SignedFlow(unittest.TestCase):
             self.assertNotEqual((fu / "current").readlink(), old_fresh)
             for name, content in helpers.items():
                 self.assertEqual((fu / "current" / name).read_bytes(), content)
+            # Update already signed branding without reinitializing or changing APKs.
+            brand_file = fresh_secrets / "branding.json"
+            brand_icon = fresh_secrets / "repo-icon.png"
+            old_fresh = (fu / "current").readlink()
+            brand_file.write_text(json.dumps({"name": "Changed name", "description": "Changed description",
+                                              "icon": "repo-icon.png"}))
+            Image.new("RGB", (80, 80), (155, 40, 90)).save(brand_icon)
+            self.assertEqual(update_preview(fresh_legacy, fresh_secrets, fp, fu, fs,
+                                            [app], client_for(4, new_apk)), "published")
+            self.assertNotEqual((fu / "current").readlink(), old_fresh)
+            changed = signed_json(fu / "current" / "index-v1.jar", fresh["fingerprint"],
+                                  deprecated=True)["repo"]
+            self.assertEqual(changed["name"], "Changed name")
+            self.assertEqual(changed["description"], "Changed description")
+            with Image.open(fu / "current" / "icons" / changed["icon"]) as icon:
+                self.assertEqual(icon.size, (80, 80))
+                self.assertEqual(icon.convert("RGB").getpixel((0, 0)), (155, 40, 90))
+            self.assertEqual(sha256_file(fu / "current" / new_apk.name), sha256_file(new_apk))
+            for name, content in helpers.items():
+                self.assertEqual((fu / "current" / name).read_bytes(), content)
+            self.assertEqual(update_preview(fresh_legacy, fresh_secrets, fp, fu, fs,
+                                            [app], client_for(4, new_apk)), "unchanged")
+            self.assertEqual(check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])["fingerprint"],
+                             fresh["fingerprint"])
+            old_fresh = (fu / "current").readlink()
+            brand_file.write_text('{"name":"bad","description":"bad","icon":"../repo.keystore"}')
+            with self.assertRaises(RepositoryError):
+                update_preview(fresh_legacy, fresh_secrets, fp, fu, fs, [app], client_for(4, new_apk))
+            self.assertEqual((fu / "current").readlink(), old_fresh)
+            brand_file.unlink()
             (fu / "current" / "repo-link.txt").write_text("wrong")
             with self.assertRaises(RepositoryError):
                 check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])

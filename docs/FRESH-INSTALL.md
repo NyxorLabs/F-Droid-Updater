@@ -33,3 +33,20 @@ Keep the generated baseline, signing material, application configuration and nam
 Before fresh-init, optionally place a static PNG (16–1024 pixels per side, maximum 2 MiB) at fresh-data/repo-icon.png, readable by UID 10001. Add `--repo-icon /bootstrap/repo-icon.png --repo-description "Your repository description"` before fresh-init. The existing --repo-name sets the signed name. Omit icon and description for defaults. The icon is decoded and re-encoded as PNG before signing. These options are for first initialization only; never reset an existing key to change branding.
 
 The web interface reads repository name, owner-provided description and icon from index-v2.json; it does not independently verify the index signature in the browser. F-Droid clients still verify signed indexes. The landing page selects Russian or English based on browser language or ?lang=ru / ?lang=en. User-supplied descriptions are displayed as text, not HTML.
+
+
+## Changing existing branding (RC.2.3)
+
+Do not run fresh-init again. For a fresh installation, add a local JSON file at fresh-data/initialized/secrets/branding.json. For a migrated installation, use secrets/migration/branding.json (or the corresponding host directory mounted at /migration-secrets).
+
+Example:
+
+    {
+      "name": "My F-Droid",
+      "description": "Original developer-signed Android APKs.",
+      "icon": "repo-icon.png"
+    }
+
+Both name and description are required (1–100 and 1–1000 characters respectively). The icon is optional; when omitted, the baseline icon is used. If supplied, the only accepted filename is repo-icon.png in the same private directory. Use a static PNG, 16–1024 pixels per side, maximum 2 MiB. Keep files readable by UID 10001, and replace configuration files atomically while the scheduler is stopped. Never change migration.json, the repository URL or the signing key to edit branding.
+
+Run the usual migration-cycle, or let the scheduler apply the change. All configured upstream applications must pass the normal checks before publication. A successful branding change publishes a new snapshot even when APKs are unchanged. Subsequent unchanged cycles reuse it. Invalid branding prevents publication and leaves the existing public snapshot active. Keep branding.json for persistent overrides; removing it allows the baseline branding policy to take effect on a subsequent normal index refresh (not necessarily immediately). Include these files in backups. This release adds configuration-file editing, not a web administration UI.

@@ -22,3 +22,6 @@ After upgrading to RC.1.4, use the offline base Compose file to check the initia
 The command does not download, publish, prune or rewrite the floor. It uses the private writer lock and temporary audit files; it requires an existing initialized publication floor. For recovery rehearsal, restore all files and volumes into a separate directory and a distinct Compose project with no live mounts, no network and no exposed web port. Run the same command against that copy, using an explicit unique project name. Do not run migration-prepare to restore a previously published repository.
 
 A verified result confirms consistency with the saved floor and original signed baseline, not that the backup is newer than every index a client has ever seen. Compare the restored fingerprint, signed URL and package versions/digests against independent evidence of the latest live publication before any cutover. A stale but internally consistent backup may still pass. Do not switch production traffic to an older index or erase the publication floor to bypass a failure. The command does not restore data automatically.
+
+
+RC.2.3 supports optional branding.json and repo-icon.png in the private signing configuration directory; see [changing existing branding](FRESH-INSTALL.md#changing-existing-branding-rc23). Include both files in backups when present.
