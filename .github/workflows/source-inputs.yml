@@ -1,0 +1,75 @@
+name: Verify remaining Alpine and ACME inputs (no publication)
+on:
+  push:
+    branches: ['release/source-review']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test source review tools
+        run: python3 -m unittest discover -s tests-license -v
+      - name: Download exact audit evidence
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46927150975
+          name: license-evidence-2a4420d7e9367b960872e92ec3f0c493e2d47f89
+          path: evidence
+      - name: Download completed source review
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46931909157
+          name: source-review-4c8916675b780c7d5e5c62ce1f704502ecd6a972
+          path: review
+      - name: Verify evidence and source archive binding
+        run: |
+          set -euo pipefail
+          (cd evidence && sha256sum -c SHA256SUMS)
+          (cd evidence/runtime && sha256sum -c SHA256SUMS)
+          (cd review && sha256sum -c SHA256SUMS)
+          cmp evidence/candidate-checksums.txt review/candidate-checksums.txt
+          cmp evidence/source-commit.txt review/source-commit.txt
+          test "$(cat evidence/source-commit.txt)" = 2a4420d7e9367b960872e92ec3f0c493e2d47f89
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          evidence = Path("evidence")
+          review = Path("review")
+          inventory = hashlib.sha256((evidence / "runtime/inventory.json").read_bytes()).hexdigest()
+          assert json.loads((evidence / "alpine-source-lookup.json").read_text())["inventory_sha256"] == inventory
+          nginx = json.loads((review / "nginx/report.json").read_text())
+          assert nginx["inventory_sha256"] == inventory and nginx["package_versions_match"]
+          acme, = [f for f in nginx["files"] if f["component"] == "nginx-acme"]
+          assert acme["status"] == "sha512_verified"
+          assert hashlib.sha512((review / "nginx/nginx-acme-0.4.2.tar.gz").read_bytes()).hexdigest() == acme["expected_sha512"]
+          PY
+      - name: Check Alpine checksum-listed inputs
+        run: |
+          mkdir -p inputs
+          python3 -u scripts/verify-alpine-distfiles.py evidence inputs/alpine-inputs.json --budget-seconds 1200
+      - name: Check ACME registry crate inputs
+        run: |
+          python3 -u scripts/review-acme-crates.py review/nginx/nginx-acme-0.4.2.tar.gz \
+            inputs/acme-crates.json --budget-seconds 900
+      - name: Bind results to original candidate images
+        run: |
+          cp evidence/candidate-checksums.txt evidence/source-commit.txt inputs/
+          (cd inputs && sha256sum alpine-inputs.json acme-crates.json Cargo.lock candidate-checksums.txt source-commit.txt > SHA256SUMS)
+      - name: Upload source input reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-inputs-${{ github.sha }}
+          path: inputs/
+          if-no-files-found: error
+          retention-days: 30

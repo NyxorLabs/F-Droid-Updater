@@ -36,6 +36,7 @@ def main():
     raw = args.lookup.read_bytes()
     source = json.loads(raw)
     results, consecutive, stopped = {}, 0, None
+    total = len({f['sha1'] for p in source['sources'] for f in p.get('files', [])})
     deadline = time.monotonic() + args.budget_seconds
     for package in source["sources"]:
         for f in package.get("files", []):
@@ -58,6 +59,8 @@ def main():
                     elif consecutive >= 8:
                         stopped = "repeated_lookup_failures"
             results[digest] = row
+            if len(results) % 25 == 0 or len(results) == total:
+                print(f'Debian source files: {len(results)}/{total}; reachable: {sum(r["status"] == "range_reachable" for r in results.values())}', flush=True)
     counts = dict(Counter(x["status"] for x in results.values()))
     args.output.write_text(json.dumps({
         "review_status": "incomplete", "lookup_sha256": hashlib.sha256(raw).hexdigest(),
