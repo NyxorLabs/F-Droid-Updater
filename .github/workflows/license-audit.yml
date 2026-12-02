@@ -14,7 +14,7 @@ concurrency:
 jobs:
   inventory:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +45,6 @@ jobs:
           docker run --rm --network none --read-only --entrypoint cat fdroid-license:web /srv/landing/index.html \
             | grep -F "F-Droid-Updater/tree/$GITHUB_SHA"
       - name: Resolve Debian source archive identities
-        if: github.ref != 'refs/heads/release/source-prep'
         run: |
           python3 scripts/check-debian-sources.py evidence/runtime/inventory.json \
             evidence/debian-source-lookup.json --probe-principal --budget-seconds 900
@@ -55,6 +54,24 @@ jobs:
           python3 scripts/check-alpine-sources.py evidence/runtime/inventory.json \
             evidence/alpine-source-lookup.json --budget-seconds 600
           (cd evidence && sha256sum alpine-source-lookup.json >> SHA256SUMS && find alpine-recipes -type f -print0 | sort -z | xargs -0 -r sha256sum >> SHA256SUMS)
+      - name: Preserve exact candidate images
+        run: |
+          set -euo pipefail
+          mkdir -p candidates
+          docker image inspect --format '{{.Id}}' fdroid-license:updater > candidates/updater-image-id.txt
+          docker image inspect --format '{{.Id}}' fdroid-license:web > candidates/web-image-id.txt
+          docker save fdroid-license:updater fdroid-license:web | gzip -1 > candidates/images.tar.gz
+          (cd candidates && sha256sum images.tar.gz updater-image-id.txt web-image-id.txt > SHA256SUMS)
+          cp candidates/SHA256SUMS evidence/candidate-checksums.txt
+          (cd evidence && sha256sum candidate-checksums.txt >> SHA256SUMS)
+      - name: Upload exact candidate images for controlled review
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-candidates-${{ github.sha }}
+          path: candidates/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload evidence for manual review
         uses: actions/upload-artifact@v4
         with:

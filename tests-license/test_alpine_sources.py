@@ -18,7 +18,8 @@ class AlpineTests(unittest.TestCase):
 
     def test_valid_paths(self):
         urls = alpine.recipe_urls("busybox", "a" * 40)
-        self.assertEqual(len(urls), 3)
+        self.assertEqual(len(urls), 6)
+        self.assertTrue(urls[0].startswith("https://raw.githubusercontent.com/alpinelinux/aports/"))
         self.assertTrue(urls[0].endswith("/main/busybox/APKBUILD"))
         for origin, commit in (("../test", "a"*40), ("x", "main"), ("x/y", "a"*40)):
             with self.assertRaises(ValueError):
@@ -32,6 +33,16 @@ class AlpineTests(unittest.TestCase):
             self.assertEqual(result["status"], "recipe_version_matches")
             result = alpine.resolve(dict(candidate, version="1.2-r4"), Path(tmp))
             self.assertEqual(result["status"], "recipe_version_mismatch")
+
+    def test_mirror_fallback(self):
+        from urllib.error import HTTPError
+        candidate = {"origin": "busybox", "commit": "a"*40, "version": "1.2-r3"}
+        error = HTTPError("https://example.invalid", 403, "Forbidden", {}, None)
+        with TemporaryDirectory() as tmp, patch.object(alpine, "request_recipe",
+                side_effect=[error, error, error, b"pkgname=busybox\npkgver=1.2\npkgrel=3\n"]):
+            result = alpine.resolve(candidate, Path(tmp))
+            self.assertEqual(result["status"], "recipe_version_matches")
+            self.assertTrue(result["recipe_url"].startswith(alpine.MIRROR))
 
     def test_missing_nginx_commit(self):
         result = alpine.resolve({"origin": "nginx", "commit": "", "version": "1.2-r1"}, Path("."))

@@ -13,7 +13,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-BASE = "https://gitlab.alpinelinux.org/alpine/aports/-/raw"
+BASE = "https://raw.githubusercontent.com/alpinelinux/aports"
+MIRROR = "https://gitlab.alpinelinux.org/alpine/aports/-/raw"
+HOSTS = {"raw.githubusercontent.com", "gitlab.alpinelinux.org"}
 MAX_RECIPE = 256 * 1024
 ORIGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -29,7 +31,8 @@ def literal(recipe, key):
 def recipe_urls(origin, commit):
     if not ORIGIN.fullmatch(origin) or not COMMIT.fullmatch(commit):
         raise ValueError("Invalid origin or commit")
-    return [f"{BASE}/{commit}/{section}/{origin}/APKBUILD" for section in SECTIONS]
+    return [f"{base}/{commit}/{section}/{origin}/APKBUILD"
+            for base in (BASE, MIRROR) for section in SECTIONS]
 
 
 def request_recipe(url):
@@ -37,11 +40,13 @@ def request_recipe(url):
     req = Request(url, headers={"User-Agent": "NyxorLabs-F-Droid-Updater/license-audit"})
     with urlopen(req, timeout=15) as response:
         final = urlsplit(response.geturl())
-        if final.scheme != "https" or final.hostname != "gitlab.alpinelinux.org":
+        if final.scheme != "https" or final.hostname not in HOSTS:
             raise ValueError("Unexpected recipe origin")
         data = response.read(MAX_RECIPE + 1)
         if len(data) > MAX_RECIPE:
             raise ValueError("Oversized recipe")
+        if not re.search(rb"(?m)^pkgname=", data):
+            raise ValueError("Response is not an APKBUILD")
         return data
 
 
@@ -55,13 +60,19 @@ def resolve(candidate, directory):
                                           "https://github.com/nginx/docker-nginx",
                                           "https://nginx.org/download/"]
         return entry
+    errors = []
     for url in recipe_urls(origin, commit):
         try:
             raw = request_recipe(url)
         except HTTPError as exc:
-            if exc.code == 404:
-                continue
-            raise
+            if exc.code == 429:
+                raise
+            if exc.code != 404:
+                errors.append(str(exc)[:240])
+            continue
+        except (URLError, OSError, ValueError) as exc:
+            errors.append(str(exc)[:240])
+            continue
         recipe = raw.decode("utf-8")
         name, pkgver, pkgrel = (literal(recipe, key) for key in ("pkgname", "pkgver", "pkgrel"))
         filename = f"{origin}-{commit}.APKBUILD"
@@ -76,7 +87,9 @@ def resolve(candidate, directory):
         else:
             entry["status"] = "recipe_version_mismatch"
         return entry
-    entry["status"] = "recipe_not_found"
+    entry["status"] = "lookup_failed" if errors else "recipe_not_found"
+    if errors:
+        entry["errors"] = errors
     return entry
 
 
@@ -94,13 +107,18 @@ def main():
     results = []
     failures, stopped = 0, None
     for candidate in rows:
+        if not COMMIT.fullmatch(candidate["commit"]):
+            results.append(resolve(candidate, directory))
+            continue
         if stopped or time.monotonic() >= deadline:
             results.append(dict(candidate, status="not_checked", reason=stopped or "time_budget"))
             continue
         try:
             result = resolve(candidate, directory)
             results.append(result)
-            failures = 0
+            failures = failures + 1 if result["status"] == "lookup_failed" else 0
+            if failures >= 8:
+                stopped = "repeated_lookup_failures"
         except (HTTPError, URLError, OSError, ValueError, KeyError, TypeError) as exc:
             results.append(dict(candidate, status="lookup_failed", error=str(exc)[:240]))
             failures += 1
