@@ -29,6 +29,6 @@ USER 10001:10001
 FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.0.0-rc.1.1"
+LABEL org.opencontainers.image.version="2.0.0-rc.1.2"
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["validate"]

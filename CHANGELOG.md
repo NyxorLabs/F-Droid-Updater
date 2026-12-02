@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0-rc.1.2
+
+- Build a dedicated Nginx image with Alpine security upgrades to address fixable OpenSSL and libxml2 findings identified during production rehearsal.
+- Run web routing tests against the patched image and gate publication of both updater and web images on Trivy.
+- Use matching web-<version> tags in the existing GHCR package and the migration/production Compose stack. Preserve the existing repository data, bindings and signing keys.
+
 ## 2.0.0-rc.1.1
 
 - Rank cleanup snapshots by authenticated v2 repository timestamps instead of mutable directory modification times.

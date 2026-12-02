@@ -2,7 +2,7 @@
 
 Universal self-hosted F-Droid repository updater by NyxorLabs.
 
-**Current version: 2.0.0-rc.1.1 — release candidate.**
+**Current version: 2.0.0-rc.1.2 — release candidate.**
 
 ## Scope of this release
 
@@ -16,7 +16,7 @@ Alpha.3 adds apksigner and aapt inspection, explicit trusted signer pins, Androi
 
 ## System package security updates
 
-Image construction upgrades the installed Debian packages before dependency installation. CI refreshes the base image and rebuilds the publish image without cached layers; fixable HIGH/CRITICAL vulnerabilities still block publication. Unfixed vulnerabilities remain visible in Trivy reports.
+Image construction upgrades the installed Debian packages before dependency installation. CI refreshes the base image and rebuilds the publish image without cached layers; fixable HIGH/CRITICAL vulnerabilities still block publication. Unfixed vulnerabilities remain visible in Trivy reports. RC.1.2 builds a patched Nginx image from nginx:stable-alpine with apk upgrade --no-cache. The web image uses the same GHCR package with web-<version> and web-sha-<commit> tags. CI runs HTTP smoke tests against the patched image and scans both freshly rebuilt publish images before pushing either. Fixable HIGH/CRITICAL findings in either image block publication. Existing public repository volumes, keys and reverse proxy settings are unchanged.
 
 ## Development
 

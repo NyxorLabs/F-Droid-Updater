@@ -29,12 +29,14 @@ jobs:
           FDROID_BIND_ADDRESS=127.0.0.1 docker compose -f compose.migration.yml -f compose.migration.scheduler.yml -f compose.production.yml --profile preview config --quiet
       - name: Test landing page catalog and connection links
         run: node --test tests-web/*.test.js
+      - name: Build patched web image
+        run: docker build --pull --file Dockerfile.web --tag fdroid-web:ci .
       - name: Smoke test preview landing routing
         run: |
           set -euo pipefail
           docker run -d --name fdroid-web-ci -p 127.0.0.1:18789:8080 \
             -v "$PWD/web:/srv/landing:ro" \
-            -v "$PWD/nginx/migration.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine
+            -v "$PWD/nginx/migration.conf:/etc/nginx/conf.d/default.conf:ro" fdroid-web:ci
           trap 'docker logs fdroid-web-ci; docker rm -f fdroid-web-ci' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-all-errors --retry-delay 1 http://127.0.0.1:18789/ -o /tmp/fdroid-index.html
           grep -q 'Подключить репозиторий' /tmp/fdroid-index.html
@@ -74,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and publish versioned image
+      - name: Build, scan and publish updater and web images
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -83,8 +85,12 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$ ]]
           image=ghcr.io/nyxorlabs/f-droid-updater
           docker build --pull --no-cache --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
+          docker build --pull --no-cache --file Dockerfile.web --tag "$image:web-$version" --tag "$image:web-sha-$GITHUB_SHA" .
           bash scripts/scan-image.sh "$image:$version"
+          bash scripts/scan-image.sh "$image:web-$version"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:web-$version"
+          docker push "$image:web-sha-$GITHUB_SHA"
           docker push "$image:$version"
           docker push "$image:sha-$GITHUB_SHA"
           docker logout ghcr.io

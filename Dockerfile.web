@@ -1,0 +1,7 @@
+FROM nginx:stable-alpine
+# Upgrade the entire installed Alpine package set, including security fixes
+# that may not yet be present in the upstream image.
+RUN apk upgrade --no-cache
+LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
+LABEL org.opencontainers.image.title="F-Droid Updater Web"
+LABEL org.opencontainers.image.version="2.0.0-rc.1.2"
