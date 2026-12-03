@@ -109,3 +109,17 @@ Docker-образов требуется открытый доступ к соо
 сохранение лицензионных уведомлений, резервный способ выдачи исчезнувших
 исходников и подтверждение прав распространения. Настоящий документ описывает
 предлагаемый порядок доступа, но сам по себе не подтверждает его полноту.
+
+## Optional reviewed-source retrieval helper
+
+The separately delivered consolidated archive `fdroid-source-review-2.0.0.tar.gz` (8,943,946 bytes) has SHA256 `17c305208debe9e603d5b252c5e06794c12c0b2fc896dbbbe387be59147f42a2`. It is not yet attached to the GitHub draft; the component review materials are already attached separately. Preserve the consolidated archive independently. The new helper `scripts/fetch-reviewed-source.py` requires Python 3.11+ and this exact archive. It lists reviewed components, retrieves individual files with checksum and size verification, and prefers retained copies without extracting or executing archives. Run in a private, trusted directory as an unprivileged user.
+
+```sh
+python3 scripts/fetch-reviewed-source.py fdroid-source-review-2.0.0.tar.gz --list
+python3 scripts/fetch-reviewed-source.py fdroid-source-review-2.0.0.tar.gz --retained --output ./retained-sources
+python3 scripts/fetch-reviewed-source.py fdroid-source-review-2.0.0.tar.gz --component debian/fdroidserver --output ./sources
+```
+
+Local test against the exact consolidated archive: 1,426 index records, 433 distinct components, 311/311 retained files restored offline with zero checksum failures; rerun verified the existing files, 311/311. The network retrieval path has not been tested end-to-end in this local session. The helper is deliberately pinned to the original consolidated archive; it does not include the later provenance supplement. It does not certify complete corresponding source, automatically mirror all dependencies, or accept changed archives even if a separate content-based verification could establish equivalence (notably libyuv). The known distinct Debian source file payloads total about 1.42 GiB; the total storage requirement for all inputs is larger and has not been measured. No additional downloads or server changes are required to use the offline test results.
+
+Before public distribution, choose durable storage for exact fallback source copies and confirm project contribution and distribution rights. Publication is not enabled by this helper.

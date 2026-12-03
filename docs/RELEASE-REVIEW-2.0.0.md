@@ -49,3 +49,7 @@ Do not publish the preliminary archive as though it is a complete source offer, 
 - [SOURCE-ACCESS-2.0.0.md](SOURCE-ACCESS-2.0.0.md) describes the actual draft file layout, checksum verification and future public access/fallback policy. It is not a claim that the source offer is complete or already public.
 
 No new broad audit is required merely to repeat these results. The owner must decide whether to pursue public binary distribution (resolve the remaining concrete blockers and establish durable access) or source-only distribution/local builds (prepare a separate reviewed installation path). Existing RC distribution obligations remain in either case. An explicit decision on the intended distribution model and rights is required; do not infer it from CI or a generic request to continue. No GHCR publication or production upgrade is authorized by this record.
+
+## Source recovery helper
+
+The reviewed-source retrieval helper now supports selective recovery from the exact consolidated archive, including 311 retained files verified locally offline. It is not a public source mirror. Before approving GHCR distribution, select durable fallback storage and record the actual unresolved source and rights decisions. The old RC release remains in operation and the tested stable binary archive is preserved privately. No binary push or new automated source audit has been initiated.
