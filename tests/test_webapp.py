@@ -1,0 +1,93 @@
+import tempfile
+from pathlib import Path
+import unittest
+
+from updater.admin import Admin
+from updater.webapp import WebApp, layout
+
+
+class WebTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.data = self.root / "data"
+        self.data.mkdir()
+        self.paths = layout(self.data)
+        self.assets = self.root / "assets"
+        self.assets.mkdir()
+        (self.assets / "index.html").write_text("public")
+        (self.assets / "favicon.svg").write_text("<svg/>")
+        self.admin = Admin(self.paths["config"], self.paths["bootstrap"], "admin", "local test password")
+        self.web = WebApp(self.admin, self.paths["public"], self.assets)
+
+    def request(self, path, method="GET", range_header=None):
+        env = {"PATH_INFO": path, "REQUEST_METHOD": method}
+        if range_header:
+            env["HTTP_RANGE"] = range_header
+        result = {}
+        def start(status, headers):
+            result.update(status=status, headers=dict(headers))
+        body = self.web(env, start)
+        try:
+            data = b"".join(body)
+        finally:
+            if hasattr(body, "close"):
+                body.close()
+        return result["status"].split()[0], result["headers"], data
+
+    def publish(self):
+        public = self.paths["public"]
+        snap = public / "snapshots" / ("candidate-" + "a" * 32)
+        snap.mkdir(parents=True)
+        (snap / "fixture.apk").write_bytes(b"0123456789")
+        (snap / "index-v2.json").write_text("{}")
+        (public / "current").symlink_to(snap.relative_to(public))
+        return snap
+
+    def test_empty_app(self):
+        self.assertEqual(self.request("/health")[0], "200")
+        self.assertEqual(self.request("/")[2], b"public")
+        self.assertEqual(self.request("/admin/")[0], "401")
+        self.assertEqual(self.request("/fdroid/repo/entry.jar")[0], "404")
+        self.assertEqual(self.request("/index.html")[0], "404")
+
+    def test_stream_range_and_head(self):
+        self.publish()
+        path = "/fdroid/repo/fixture.apk"
+        self.assertEqual(self.request(path)[2], b"0123456789")
+        self.assertEqual(self.request(path, "HEAD")[1]["Content-Length"], "10")
+        self.assertEqual(self.request(path, "HEAD")[2], b"")
+        code, headers, body = self.request(path, range_header="bytes=2-5")
+        self.assertEqual((code, headers["Content-Range"], body), ("206", "bytes 2-5/10", b"2345"))
+        self.assertEqual(self.request(path, range_header="bytes=-3")[2], b"789")
+        self.assertEqual(self.request(path, range_header="bytes=8-")[2], b"89")
+        self.assertEqual(self.request(path, range_header="bytes=20-")[0], "416")
+        self.assertEqual(self.request("/repo/index-v2.json")[2], b"{}")
+
+    def test_no_private_or_symlink_access(self):
+        snap = self.publish()
+        secret = self.paths["config"] / "settings.json"
+        secret.write_text("private")
+        (snap / "settings.json").write_text("private")
+        (snap / "secret.apk").symlink_to(secret)
+        (snap / "icons").symlink_to(self.paths["config"], target_is_directory=True)
+        for path in ("/config/settings.json", "/fdroid/repo/../config/settings.json",
+                     "/fdroid/repo/settings.json", "/fdroid/repo/secret.apk",
+                     "/fdroid/repo/icons/settings.json", "/fdroid/repo/.hidden"):
+            self.assertEqual(self.request(path)[0], "404", path)
+        (self.paths["public"] / "current").unlink()
+        (self.paths["public"] / "current").symlink_to(self.paths["config"])
+        self.assertEqual(self.request("/fdroid/repo/fixture.apk")[0], "404")
+
+    def test_storage_layout_optional_external(self):
+        separate = self.root / "bulk"
+        separate.mkdir()
+        paths = layout(self.data, separate)
+        self.assertEqual(paths["config"], self.data / "config")
+        for key in ("public", "staging", "work", "baseline"):
+            self.assertEqual(paths[key].parent, separate)
+        with self.assertRaises(ValueError):
+            layout(self.data, self.data / "config")
+        with self.assertRaises(ValueError):
+            layout(self.data, self.root / "missing")

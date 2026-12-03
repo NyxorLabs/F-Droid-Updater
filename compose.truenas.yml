@@ -1,53 +1,34 @@
-# TrueNAS Custom App, alpha.2 development preview.
-# Set a unique administrator password before installing. Use HTTPS through a
-# trusted reverse proxy for browser access; bind only to a private interface.
-# Named volumes require no pre-created config files. Host Path equivalents must
-# be writable by UID/GID 10001, with the public directory readable by Nginx.
+# Fresh TrueNAS Custom App (development preview; image not published yet).
+# Set a unique administrator password and use HTTPS through a trusted proxy.
+# Default: one named volume. Optionally add a second mount at /data/repository.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.2
-    command: ["admin"]
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.3
     restart: unless-stopped
     stop_grace_period: 30s
     read_only: true
     tmpfs: ["/tmp:mode=1777"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:18091:8080"
     environment:
       FDROID_ADMIN_USER: "admin"
       FDROID_ADMIN_PASSWORD: ""
     volumes:
-      - config:/config
-      - bootstrap:/bootstrap
-      - private:/migration-private
-      - public:/migration-public
-      - staging:/staging
-      - state:/state
+      - data:/data
+      # Optional: pre-create a separate POSIX dataset owned by UID/GID 10001.
+      # - type: bind
+      #   source: /mnt/POOL/F-Droid-APK
+      #   target: /data/repository
+      #   bind: {create_host_path: false}
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).close()"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).close()"]
       interval: 30s
       timeout: 5s
       retries: 3
-    logging: &logs
+    logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
-  web:
-    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.1.0-alpha.2
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:18091:8080"
-    volumes:
-      - public:/srv/fdroid:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    logging: *logs
 volumes:
-  config:
-  bootstrap:
-  private:
-  public:
-  staging:
-  state:
+  data:

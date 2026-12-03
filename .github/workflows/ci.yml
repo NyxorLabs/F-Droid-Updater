@@ -53,39 +53,6 @@ jobs:
           FDROID_BIND_ADDRESS=127.0.0.1 docker compose -f compose.migration.yml -f compose.migration.scheduler.yml -f compose.production.yml --profile preview config --quiet
       - name: Test landing page catalog and connection links
         run: node --test tests-web/*.test.js
-      - name: Build patched web image
-        run: docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" --build-arg SOURCE_VERSION="$(cat VERSION)" --file Dockerfile.web --tag fdroid-web:ci .
-      - name: Smoke test preview landing routing
-        run: |
-          set -euo pipefail
-          docker run -d --name fdroid-web-ci -p 127.0.0.1:18789:8080 \
-            fdroid-web:ci
-          trap 'docker logs fdroid-web-ci; docker rm -f fdroid-web-ci' EXIT
-          curl -fsS --retry 10 --retry-connrefused --retry-all-errors --retry-delay 1 http://127.0.0.1:18789/ -o /tmp/fdroid-index.html
-          grep -q 'Подключить репозиторий' /tmp/fdroid-index.html
-          curl -fsS http://127.0.0.1:18789/assets/repository.js -o /tmp/fdroid-repository.js
-          grep -q 'function catalog' /tmp/fdroid-repository.js
-          curl -fsS http://127.0.0.1:18789/assets/repository.css -o /tmp/fdroid-repository.css
-          test -s /tmp/fdroid-repository.css
-          grep -q 'id="repo-favicon"' /tmp/fdroid-index.html
-          curl -fsS -D /tmp/fdroid-favicon-headers http://127.0.0.1:18789/assets/favicon.svg -o /tmp/fdroid-favicon.svg
-          grep -qi '^Content-Type: image/svg+xml' /tmp/fdroid-favicon-headers
-          test -s /tmp/fdroid-favicon.svg
-          curl -fsSL --max-redirs 2 http://127.0.0.1:18789/favicon.ico -o /tmp/fdroid-favicon-fallback.svg
-          cmp /tmp/fdroid-favicon.svg /tmp/fdroid-favicon-fallback.svg
-          docker exec fdroid-web-ci mkdir -p /srv/fdroid/current/icons
-          docker exec fdroid-web-ci sh -c 'printf test-icon > /srv/fdroid/current/icons/icon.png'
-          curl -fsSL --max-redirs 2 http://127.0.0.1:18789/favicon.ico -o /tmp/fdroid-custom-favicon.png
-          test "$(cat /tmp/fdroid-custom-favicon.png)" = test-icon
-          curl -fsSI http://127.0.0.1:18789/ -o /tmp/fdroid-headers
-          grep -qi 'Content-Security-Policy:' /tmp/fdroid-headers
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/index.html)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/fdroid/)" = 302
-          curl -fsS -D /tmp/fdroid-redirect-headers -o /dev/null -H 'Host: fdroid.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18789/fdroid/
-          grep -Eiq '^Location: /[[:space:]]*$' /tmp/fdroid-redirect-headers
-          curl -fsSL --max-redirs 2 -H 'Host: fdroid.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:18789/fdroid/ -o /tmp/fdroid-redirect.html
-          cmp /tmp/fdroid-index.html /tmp/fdroid-redirect.html
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/config.yml)" = 404
       - name: Run unit tests inside Docker
         run: docker build --pull --target test --tag fdroid-updater-test .
       - name: Build offline integration test image
@@ -114,8 +81,6 @@ jobs:
               image: fdroid-updater:ci
               environment:
                 FDROID_ADMIN_PASSWORD: "${CI_ADMIN_PASSWORD:?}"
-            web:
-              image: fdroid-web:ci
           YAML
           dc=(docker compose -p fdroid-admin-ci -f compose.truenas.yml -f "$work/override.yml")
           cleanup() {
@@ -130,6 +95,13 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/fdroid/repo/entry.jar")" = 404
           curl -fsS "$base/" -o "$work/public.html"
           grep -q 'Подключить репозиторий' "$work/public.html"
+          curl -fsS "$base/assets/repository.js" -o "$work/repository.js"
+          grep -q 'function catalog' "$work/repository.js"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/config/settings.json")" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/index.html")" = 404
+          "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"a"*32); s.mkdir(parents=True); (s/"fixture.apk").write_bytes(b"0123456789"); (p/"current").symlink_to(s.relative_to(p))'
+          test "$(curl -fsS -H 'Range: bytes=2-5' "$base/fdroid/repo/fixture.apk")" = 2345
+          curl -fsSI "$base/fdroid/repo/fixture.apk" | grep -iq '^Content-Length: 10'
           auth="admin:$CI_ADMIN_PASSWORD"
           curl -fsS -u "$auth" "$base/admin/" -o "$work/admin.html"
           grep -q 'Not configured' "$work/admin.html"
@@ -143,8 +115,7 @@ jobs:
           curl -fsS -u "$auth" "$base/admin/" -o "$work/restarted.html"
           grep -q 'CI repository' "$work/restarted.html"
           grep -q 'Settings saved' "$work/restarted.html"
-          "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/bootstrap/initialized").exists()'
-      - name: Scan tested runtime images
+          "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/data/bootstrap/initialized").exists()'
+      - name: Scan tested runtime image
         run: |
           bash scripts/scan-image.sh fdroid-updater:ci
-          bash scripts/scan-image.sh fdroid-web:ci

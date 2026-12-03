@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-alpha.3 (development)
+
+- Replace the active two-container preview with a single WSGI service for the public catalog and administration.
+- Serve published APKs in bounded chunks with HEAD and single-byte-range support; reject unsafe paths and symlinks.
+- Prepare `/data/repository` as an optional independent bulk-storage mount for public snapshots, staging, workspace and baseline. The managed scheduler and split fresh baseline are still pending.
+- Keep historical 2.0.0 Compose examples for existing installations; their released images are unchanged.
+
 ## 2.1.0-alpha.2 (development)
 
 - Start an authenticated management UI on empty persistent storage without a signing key or applications.

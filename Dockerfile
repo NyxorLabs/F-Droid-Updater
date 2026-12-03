@@ -7,7 +7,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state /bootstrap /config
+RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state /bootstrap /config /data
 RUN install -d -o 10001 -g 10001 -m 0700 /migration-private \
     && install -d -o 10001 -g 10001 -m 0755 /migration-public
 WORKDIR /app
@@ -15,6 +15,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/fdroid-updater/
 COPY LICENSES/ /usr/share/doc/fdroid-updater/LICENSES/
 COPY VERSION ./
 COPY updater/ updater/
+COPY web/ web/
 USER 10001:10001
 
 FROM base AS test
@@ -33,6 +34,7 @@ FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.1.0-alpha.2"
+LABEL org.opencontainers.image.version="2.1.0-alpha.3"
+EXPOSE 8080
 ENTRYPOINT ["python3", "-m", "updater"]
-CMD ["validate"]
+CMD ["web"]

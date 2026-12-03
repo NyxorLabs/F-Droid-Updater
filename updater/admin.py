@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import threading
+import time
 from urllib.parse import parse_qs
 
 from .apk import atomic_json
@@ -56,6 +57,8 @@ class Admin:
         self.expected = hashlib.sha256((username + ":" + password).encode()).digest()
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
+        self.auth_lock = threading.Lock()
+        self.failed_auth = {}
         # Do not silently overwrite malformed settings when opening the UI.
         self.read()
 
@@ -129,6 +132,20 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         if path not in ("/admin/", "/admin/settings"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
+            # Bound failed attempts even without Nginx. Use the actual peer,
+            # never an arbitrary client-supplied forwarding header.
+            peer = environ.get("REMOTE_ADDR", "")[:128]
+            now = time.monotonic()
+            with self.auth_lock:
+                self.failed_auth = {k: v for k, v in self.failed_auth.items() if now - v[0] < 60}
+                if peer not in self.failed_auth and len(self.failed_auth) >= 1024:
+                    return self.respond(start, "429 Too Many Requests", "Try again later",
+                                        extra=[("Retry-After", "60")])
+                since, count = self.failed_auth.get(peer, (now, 0))
+                self.failed_auth[peer] = (since, min(count + 1, 21))
+                if count >= 20:
+                    return self.respond(start, "429 Too Many Requests", "Try again later",
+                                        extra=[("Retry-After", "60")])
             return self.respond(start, "401 Unauthorized", "Authentication required",
                                 "text/plain; charset=utf-8",
                                 [("WWW-Authenticate", 'Basic realm="F-Droid Updater", charset="UTF-8"')])
