@@ -345,19 +345,36 @@ def build_index(work, state, signing, expected):
     verify_index(work / "repo", state, expected)
 
 
-def verify_index(repo, state, expected):
-    from fdroidserver import common, index
-
-    # Use F-Droid's own verification and pin the expected test repo certificate.
-    original = common.config
+def read_signed_index(path, fingerprint, *, legacy=False):
+    """Read only the authenticated JSON entry, via an independent Java process."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+        raise RepositoryError("Invalid signed index input")
+    java_dir = Path(__file__).resolve().parents[1] / "java"
     try:
-        common.config = {"jarsigner": "/usr/bin/jarsigner"}
-        signed, _, _ = index.get_index_from_jar(str(repo / "entry.jar"),
-                                                 fingerprint=state["fingerprint"])
-    except Exception:
-        raise RepositoryError("Signed F-Droid entry.jar verification failed") from None
-    finally:
-        common.config = original
+        raw = command(["java", "-Xmx512m", "-cp", str(java_dir), "VerifyIndex",
+                       str(path.resolve()), fingerprint, "v1" if legacy else "entry"],
+                      path.parent, binary=True)
+        def unique(pairs):
+            obj = {}
+            for key, value in pairs:
+                if key in obj:
+                    raise ValueError("Duplicate JSON key")
+                obj[key] = value
+            return obj
+        def invalid_constant(value):
+            raise ValueError("Invalid JSON constant")
+        result = json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+                            parse_constant=invalid_constant)
+        if not isinstance(result, dict):
+            raise ValueError("Expected index object")
+        return result
+    except (RepositoryError, OSError, ValueError, UnicodeError, RecursionError):
+        raise RepositoryError(f"Signature or fingerprint check failed: {path.name}") from None
+
+
+def verify_index(repo, state, expected):
+    signed = read_signed_index(repo / "entry.jar", state["fingerprint"])
     path = repo / "index-v2.json"
     try:
         entry = signed["index"]

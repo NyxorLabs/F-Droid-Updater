@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.4 (development)
+
+- Replace direct fdroidserver Python imports with an independent OpenJDK JAR verifier. Keep fdroidserver as an external CLI for index generation.
+- Require one authenticated JSON payload and the pinned repository certificate; allow legacy SHA-1 only for v1 indexes in the isolated verification process. Reject MD5, weak RSA keys and unsigned or extra payloads.
+- Retain the current GPL license until the replacement passes CI and the proposed noncommercial licensing and catalog implications are resolved.
+
 ## 2.1.0-alpha.3 (development)
 
 - Replace the active two-container preview with a single WSGI service for the public catalog and administration.

@@ -15,6 +15,8 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/fdroid-updater/
 COPY LICENSES/ /usr/share/doc/fdroid-updater/LICENSES/
 COPY VERSION ./
 COPY updater/ updater/
+COPY java/ java/
+RUN javac java/VerifyIndex.java
 COPY web/ web/
 ARG SOURCE_REVISION
 ENV FDROID_SOURCE_REVISION=${SOURCE_REVISION}
@@ -44,7 +46,7 @@ FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.1.0-alpha.3"
+LABEL org.opencontainers.image.version="2.1.0-alpha.4"
 EXPOSE 8080
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["web"]

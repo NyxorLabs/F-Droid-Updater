@@ -12,7 +12,7 @@ import yaml
 
 from .apk import inspect_apk, validate_policy, atomic_json
 from .repository import (RepositoryError, command, key_fingerprint, locked,
-                         read_object, valid_url, verify_index, check_index)
+                         read_object, valid_url, verify_index, check_index, read_signed_index)
 from .staging import sha256_file
 from .onboarding import connection_files, write_connection
 
@@ -38,20 +38,7 @@ def credentials(directory):
 
 
 def signed_json(path, fingerprint, deprecated=False):
-    from fdroidserver import common, index
-    original = common.config
-    try:
-        common.config = {"jarsigner": "/usr/bin/jarsigner",
-                         "apksigner": "/usr/bin/apksigner"}
-        value, _, _ = index.get_index_from_jar(str(path), fingerprint=fingerprint,
-                                               allow_deprecated=deprecated)
-        if not isinstance(value, dict):
-            raise RepositoryError("Signed index is not an object")
-        return value
-    except Exception:
-        raise RepositoryError(f"Signature or fingerprint check failed: {path.name}") from None
-    finally:
-        common.config = original
+    return read_signed_index(path, fingerprint, legacy=deprecated)
 
 
 def inventory(index, url, auxiliary=None):

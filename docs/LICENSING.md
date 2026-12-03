@@ -2,7 +2,7 @@
 
 F-Droid Updater project code is licensed under GPL-3.0-only. See [LICENSE](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES.md). Third-party software and mirrored APKs retain their own licenses. The project does not grant redistribution rights for APKs.
 
-The updater imports fdroidserver, licensed under AGPL-3.0-or-later. GPLv3 and AGPLv3 section 13 allow combining the works; preserve both licenses and provide the corresponding source for the combined work, including applicable AGPL network-source access. Independent tools retain their own licenses.
+Through 2.1.0-alpha.3 the updater imported fdroidserver (AGPL-3.0-or-later). Starting with alpha.4 the project invokes fdroidserver only as an external CLI and verifies signed indexes with independent code using OpenJDK's standard JAR APIs. Keep fdroidserver's own license and corresponding source in distributed images. The project remains GPL-3.0-only pending validation of this separation. The owner's proposed future license is PolyForm Noncommercial 1.0.0; this is a source-available license, not OSI open source. Previously distributed GPL releases retain their original terms. A separate-process boundary is relevant to licensing but not a legal certification. Confirm catalog eligibility and the applicable rights before relicensing; do not apply noncommercial terms to AGPL or other third-party code.
 
 ## Published releases
 

@@ -115,6 +115,6 @@ node --test tests-web/*.test.js
 
 ## License
 
-Project-owned code is licensed under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). Copyright (c) 2026 F-Droid Updater contributors. Third-party components and mirrored applications retain their own licenses. In particular, fdroidserver is AGPL-3.0-or-later; GPLv3 section 13 permits combining the two licenses, and the AGPL network-source requirements apply to the combined work where applicable. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md). The project does not grant redistribution rights for third-party APKs.
+Project-owned code is licensed under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). Copyright (c) 2026 F-Droid Updater contributors. Third-party components and mirrored applications retain their own licenses. fdroidserver is AGPL-3.0-or-later. Current development uses its external CLI and an independent index verifier; the published 2.0.0 release uses its Python modules and retains the corresponding GPL/AGPL obligations. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md). The project does not grant redistribution rights for third-party APKs.
 
 Version-specific source and license materials: [release archive](https://github.com/NyxorLabs/F-Droid-Updater/releases/download/v2.0.0/third-party-sources-2.0.0.tar.gz). Docker image digests are recorded in the [release notes](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0).
