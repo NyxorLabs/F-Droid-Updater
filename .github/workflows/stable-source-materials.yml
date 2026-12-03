@@ -1,7 +1,5 @@
 name: Bind stable source materials and review base layers
 on:
-  push:
-    branches: ['release/stable-source-review']
   workflow_dispatch:
 permissions:
   contents: read

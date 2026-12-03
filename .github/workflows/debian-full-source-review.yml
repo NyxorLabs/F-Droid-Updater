@@ -1,0 +1,87 @@
+name: Verify full Debian source files for 2.0.0 (no publication)
+on:
+  push:
+    branches: ['release/stable-source-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests-license -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47115435554
+          name: stable-source-materials-543642f2b933fbdf8401c48af5a68333bd07cb39
+          path: prior
+      - name: Validate exact source draft
+        run: |
+          set -euo pipefail
+          (cd prior && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' abdc34cc5b5c845993b927ba69fc4f597b2d34483774e923a4409ab18bbcff7d prior/source-materials-2.0.0-draft.tar.gz | sha256sum -c
+          tar -xzf prior/source-materials-2.0.0-draft.tar.gz
+          (cd materials && sha256sum -c SHA256SUMS)
+      - name: Verify entire source files and DSC checksums
+        run: python3 -u scripts/verify-debian-source-content.py materials result --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debian-full-review-${{ github.sha }}-${{ matrix.shard }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Require complete shard
+        run: jq -e '.verified_packages == .package_count and .publication_approved == false' result/report.json
+  summarize:
+    if: always()
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: debian-full-review-${{ github.sha }}-*
+          path: shards
+      - name: Check coverage and preserve aggregate report
+        run: |
+          set -euo pipefail
+          mkdir summary
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, hashlib
+          reports = [json.loads(p.read_text()) for p in Path("shards").glob("*/report.json")]
+          rows = [r for p in reports for r in p["packages"]]
+          ids = {(r["package"], r["version"]) for r in rows}
+          hashes = {f["sha1"] for r in rows for f in r.get("files", [])}
+          verified = sum(r["status"] == "complete_file_hashes_verified" for r in rows)
+          complete = (len(reports) == 4 and {p["shard"] for p in reports} == {0,1,2,3}
+                      and len({p["stable_manifest_sha256"] for p in reports}) == 1
+                      and all(p["source_commit"] == "71d28f7459d967338d031c47e01bea6c703181a1" for p in reports)
+                      and len(rows) == len(ids) == verified == 302 and len(hashes) == 972)
+          report = {"verified_packages": verified, "packages": len(rows),
+                    "unique_verified_files": len(hashes), "all_file_hashes_verified": complete,
+                    "publication_approved": False, "shards": reports}
+          Path("summary/report.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("Debian verified packages:", verified, "/ 302")
+          print("Debian unique verified files:", len(hashes), "/ 972")
+          print("All file hashes verified:", complete)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-full-review-summary-${{ github.sha }}
+          path: summary/
+          if-no-files-found: error
+          retention-days: 30
+      - run: jq -e '.all_file_hashes_verified == true and .publication_approved == false' summary/report.json
