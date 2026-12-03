@@ -26,11 +26,19 @@ jobs:
           set -euo pipefail
           image=ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           docker pull "$image"
+          report=$(mktemp -d)
+          trap 'rm -rf -- "$report"' EXIT
+          rc=0
           docker run --rm --network none --cap-drop ALL \
             --security-opt no-new-privileges:true \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$GITHUB_WORKSPACE:/repo:ro" "$image" \
-            git /repo --log-opts="--all" --redact=100 --no-banner --no-color --exit-code 1
+            -v "$GITHUB_WORKSPACE:/repo:ro" -v "$report:/report" "$image" \
+            git /repo --log-opts="--all" --redact=100 --no-banner --no-color --exit-code 1 \
+            --report-format json --report-path /report/findings.json || rc=$?
+          if [[ -s "$report/findings.json" ]]; then
+            jq '[.[] | {RuleID,File,StartLine,EndLine,Commit,Fingerprint}]' "$report/findings.json"
+          fi
+          exit "$rc"
       - name: Validate Compose
         run: |
           docker compose config --quiet
