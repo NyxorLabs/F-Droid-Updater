@@ -6,7 +6,7 @@
 
 Self-hosted F-Droid repository for Android applications published on GitHub. Automatically mirror selected APK releases, verify developer signatures, sign the repository indexes and serve updates to F-Droid clients. The original APKs are not modified or re-signed.
 
-**Version: 2.0.0 — unpublished stable candidate.** Do not install these image tags until the release is approved and published.
+**Stable: [2.0.0](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0)** — tested Docker images published to GHCR (linux/amd64).
 
 ## Features
 
@@ -20,7 +20,7 @@ Self-hosted F-Droid repository for Android applications published on GitHub. Aut
 
 ## Quick start
 
-Use these instructions only after the v2.0.0 release and its images are published.
+For an existing repository, follow the migration/upgrade guide instead of setup.
 
 Requirements: Linux host, Docker Engine and Docker Compose v2, sufficient disk space for APKs and snapshots, an HTTPS domain and TLS reverse proxy, independently verified application signing fingerprints.
 
@@ -116,3 +116,5 @@ node --test tests-web/*.test.js
 ## License
 
 Project-owned code is licensed under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). Copyright (c) 2026 F-Droid Updater contributors. Third-party components and mirrored applications retain their own licenses. In particular, fdroidserver is AGPL-3.0-or-later; GPLv3 section 13 permits combining the two licenses, and the AGPL network-source requirements apply to the combined work where applicable. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md). The project does not grant redistribution rights for third-party APKs.
+
+Version-specific source and license materials: [release archive](https://github.com/NyxorLabs/F-Droid-Updater/releases/download/v2.0.0/third-party-sources-2.0.0.tar.gz). Docker image digests are recorded in the [release notes](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0).
