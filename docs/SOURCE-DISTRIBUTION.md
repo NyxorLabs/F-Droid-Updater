@@ -18,3 +18,7 @@ The current candidate is not the production RC.3.4 image. The artifact is prelim
 ## Operational maintenance
 
 Use version-specific releases, immutable source commit references, exact digests, and a manifest of external locations. Keep the release assets as long as required and do not delete while distributing the associated binaries. A broken or changed source location must trigger repair or a distribution review, not a silent success. Keep private signing keys, tokens and operator data out of source bundles.
+
+## Stable candidate branch
+
+The release/stable-2.0.0 branch prepares version 2.0.0 without pushing registry images. The workflow loads the previous audited base digests, builds the candidate once, tests it, compares exact package inventories and notice archive contents, and saves the images and new evidence. A matching inventory does not establish exact source completeness. The version-specific release link will work only once the release materials are publicly available; do not deploy the candidate before this gate is satisfied. Existing server Compose overrides and data must not be overwritten. Previously published RC images still require a separate remediation review.

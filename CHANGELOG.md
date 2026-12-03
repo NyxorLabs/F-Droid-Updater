@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0 (unpublished candidate)
+
+- Prepare the first stable version after RC.3.4; no changes to signing identity, repository format or update logic.
+- Include GPL-3.0-only project licensing, third-party notices and exact project revision link.
+- Use packaged web assets and Nginx configuration in migration Compose rather than host bind mounts.
+- Prepare version-specific source release materials and validate the exact saved candidate images; publication remains blocked until source review is approved.
+
 ## 2.0.0-rc.3.4
 
 - Remove the white image background from repository branding. Keep the white background and padding only on the connection QR code, preserving its quiet zone.

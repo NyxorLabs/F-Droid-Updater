@@ -6,7 +6,7 @@
 
 Self-hosted F-Droid repository for Android applications published on GitHub. Automatically mirror selected APK releases, verify developer signatures, sign the repository indexes and serve updates to F-Droid clients. The original APKs are not modified or re-signed.
 
-**Current version: 2.0.0-rc.3.4 (release candidate).** Not yet a stable release.
+**Version: 2.0.0 — unpublished stable candidate.** Do not install these image tags until the release is approved and published.
 
 ## Features
 
@@ -20,6 +20,8 @@ Self-hosted F-Droid repository for Android applications published on GitHub. Aut
 
 ## Quick start
 
+Use these instructions only after the v2.0.0 release and its images are published.
+
 Requirements: Linux host, Docker Engine and Docker Compose v2, sufficient disk space for APKs and snapshots, an HTTPS domain and TLS reverse proxy, independently verified application signing fingerprints.
 
 Create a new installation directory. Download the matching release files (do not mix versions):
@@ -27,7 +29,7 @@ Create a new installation directory. Download the matching release files (do not
 ```bash
 mkdir -p /opt/fdroid-fresh
 cd /opt/fdroid-fresh
-BASE=https://raw.githubusercontent.com/NyxorLabs/F-Droid-Updater/main
+BASE=https://raw.githubusercontent.com/NyxorLabs/F-Droid-Updater/v2.0.0
 curl -fsSL "$BASE/compose.install.yml" -o compose.yml
 curl -fsSL "$BASE/apps.example.yml" -o apps.example.yml
 curl -fsSL "$BASE/install.env.example" -o .env
@@ -36,7 +38,7 @@ install -d -o 10001 -g 10001 -m 0700 fresh-data fresh-data/upstream
 chmod 644 apps.example.yml
 ```
 
-For reproducible deployment, replace main in BASE with the chosen release's commit SHA. Edit .env and apps.example.yml before running setup. Never use an existing repository directory or Compose project for a new installation.
+For reproducible deployment, replace v2.0.0 in BASE with the chosen release's commit SHA. Edit .env and apps.example.yml before running setup. Never use an existing repository directory or Compose project for a new installation.
 
 ### Environment variables
 
