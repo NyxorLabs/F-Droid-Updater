@@ -41,3 +41,11 @@ The automated source review is now complete for the identified inventory, not pr
 2. If the binary distribution obligations cannot be resolved, choose a source-only release or local build workflow explicitly. This changes installation instructions and requires its own review, but avoids promising a ready-made container distribution that is not supported by the evidence. It does not remediate earlier published images automatically.
 
 Do not publish the preliminary archive as though it is a complete source offer, merge unapproved publishing changes, or replace the tested candidate with a fresh build. Do not copy private repository signing keys, tokens or local operational data to GitHub.
+
+## Latest confirmed results — 3 December 2026
+
+- Stable archive was saved and verified by the maintainer on host web at /root/fdroid-release-candidates/2.0.0. The archive is 523 MiB; working RC.3.4 and rollback RC.3.2 remain available. No deployment took place.
+- GitHub draft release 467834017 targets the exact tested source revision. Run 47127505770 succeeded and attached the provenance supplement and its checksums, increasing the draft to eight assets. Debian 1/1 and Nginx 8/8 base diff IDs match the stable prefix. Debian's 78 package/version records match the official amd64 rootfs manifest. The same-version Debian http-serde notice and matching crate revision/checksum are retained. The official image config IDs are separately established; the original ambiguous base Id fields were not rewritten.
+- [SOURCE-ACCESS-2.0.0.md](SOURCE-ACCESS-2.0.0.md) describes the actual draft file layout, checksum verification and future public access/fallback policy. It is not a claim that the source offer is complete or already public.
+
+No new broad audit is required merely to repeat these results. The owner must decide whether to pursue public binary distribution (resolve the remaining concrete blockers and establish durable access) or source-only distribution/local builds (prepare a separate reviewed installation path). Existing RC distribution obligations remain in either case. An explicit decision on the intended distribution model and rights is required; do not infer it from CI or a generic request to continue. No GHCR publication or production upgrade is authorized by this record.

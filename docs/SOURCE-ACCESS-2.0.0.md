@@ -1,0 +1,111 @@
+# F-Droid Updater 2.0.0 — source access / Доступ к исходникам
+
+**Review draft, not a public source offer / Черновик, не публичное предложение исходников.**
+The files described here are presently attached to an unpublished release.
+Do not distribute the binary candidate until the remaining obligations in
+[RELEASE-REVIEW-2.0.0.md](RELEASE-REVIEW-2.0.0.md) have been resolved.
+
+## Release identity / Идентификация
+
+- Project revision: `71d28f7459d967338d031c47e01bea6c703181a1`.
+- Exact project code: https://github.com/NyxorLabs/F-Droid-Updater/tree/71d28f7459d967338d031c47e01bea6c703181a1
+- Planned public source location after approval: https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0
+- Project license: GPL-3.0-only. Third-party components retain their own licenses.
+- The stable manifest records local image IDs. Actual registry manifest digests must be recorded and checked during the approved promotion.
+
+## Files / Файлы
+
+Download the following from the version-specific release once approved and available.
+Скачайте эти файлы из страницы конкретной версии после согласования и публикации.
+
+| Asset | Purpose / Назначение |
+| --- | --- |
+| project-source-2.0.0.tar.gz | Exact tested project source and build definitions / Исходный код и сборочные файлы |
+| source-materials-2.0.0-draft.tar.gz | Package inventory, source references, retained archives, Alpine recipes, original notices / Перечень пакетов, исходники, рецепты и уведомления |
+| debian-verification-2.0.0.tar.gz | Complete file verification results for 302 Debian source versions, retained DSC files / Проверка файлов Debian и оригинальные DSC |
+| release-provenance-supplement-2.0.0.tar.gz | Platform manifests/configs, upstream build definitions and http-serde notice / Происхождение базовых слоёв |
+| SHA256SUMS, PROVENANCE-SHA256SUMS | Attachment integrity / Контрольные суммы |
+
+From a directory containing **all** attachments, check their integrity:
+
+```sh
+sha256sum -c SHA256SUMS
+sha256sum -c PROVENANCE-SHA256SUMS
+```
+
+Unpack the verified archives into an empty working directory without root privileges.
+For the source-material archive, also unpack the nested
+`materials/source-materials-rc.3.4-review.tar.gz`.
+The original RC evidence is intentionally unchanged; its project revision and image
+IDs do not identify Stable. Only the matching third-party evidence is reused.
+
+## Obtain particular source files / Получение исходников отдельных пакетов
+
+### Debian
+
+Use the final report at `debian-verification/report.json`, not the preliminary
+HTTP range probe results in the older nested archive. For example, list the
+source files for fdroidserver:
+
+```sh
+jq -r '.packages[] | select(.package == "fdroidserver") |
+  .files[] | [.name, .url, .sha256, .bytes, .status] | @tsv' \
+  debian-verification/report.json
+```
+
+Download the URL recorded for each file and compare the SHA-256 with that
+record. The original DSC files are in `debian-verification/dsc/`.
+Keep the source file names from the report when assembling a source package;
+Snapshot may use a different alias for the same file. The report distinguishes
+DSC-declared SHA256 from observed SHA256 for extra Snapshot records. DSC
+signature authentication was not performed.
+
+### Alpine, Nginx and Rust
+
+Use `source-materials/source-index.tsv` (or JSON) from the nested archive
+and `materials/base-layer-review/alpine-inputs.json` for the extra older
+Alpine package versions. The corresponding APKBUILD files are preserved under
+the nested archive's recipes and the base-layer-review directory.
+
+The source index includes exact URLs, checksum algorithm, digest and retained
+relative path where present. Prefer retained files when supplied; otherwise
+obtain the exact external file and verify its recorded digest. For libyuv,
+the compressed archive may change while the sorted source-content checksum
+remains the same; follow the pinned APKBUILD and the original review record,
+not a mutable latest release. Nginx and selected exception archives are retained.
+The upstream Docker build definitions and registry platform identities are
+preserved in the provenance supplement.
+
+## Availability and maintenance / Доступность и обслуживание
+
+For GPLv3 section 6(d), clear directions and equivalent public access can use
+another server, but the distributor remains responsible for availability.
+See https://www.gnu.org/licenses/gpl-3.0.html#section6 and
+https://www.gnu.org/licenses/gpl-faq.html#SourceAndBinaryOnDifferentSites .
+
+Before any public binary distribution, the maintainer must:
+- Resolve the recorded source/build-input and notice gaps for the actual
+  distributed components; not treat verified file checksums as legal clearance.
+- Ensure all required files can be obtained without a private token, account,
+  additional fee or expiring Actions artifact, using the release and exact
+  external sources where permitted.
+- Arrange enough storage and a public fallback for unavailable exact sources.
+  If a required source disappears, restore access or review and suspend the
+  affected distribution until access is restored.
+- Keep source directions next to the binary download and bind the actual
+  registry digests to the approved source manifest.
+- Preserve notices and rights for each redistributed APK separately. Never
+  include signing keys, credentials or private operator data in public assets.
+- Provide separate remediation for earlier distributed RC images; do not
+  present the Stable candidate manifest as their source identity.
+
+After approval, report unavailable files through
+https://github.com/NyxorLabs/F-Droid-Updater/issues with the release version,
+component, version, URL and expected digest. Do not paste credentials.
+A request channel supplements equivalent source access; it does not replace it.
+
+На сегодня материалы находятся в закрытом черновике. Для распространения
+Docker-образов требуется открытый доступ к соответствующим исходникам,
+сохранение лицензионных уведомлений, резервный способ выдачи исчезнувших
+исходников и подтверждение прав распространения. Настоящий документ описывает
+предлагаемый порядок доступа, но сам по себе не подтверждает его полноту.
