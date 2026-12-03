@@ -129,7 +129,7 @@ jobs:
           YAML
           "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 90
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"b"*32); s.mkdir(parents=True); (s/"external.apk").write_bytes(b"external-storage"); (p/"current").symlink_to(s.relative_to(p))'
-          test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
+          sudo test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
           test "$(curl -fsS "$base/fdroid/repo/external.apk")" = external-storage
       - name: Scan tested runtime image
         run: |
