@@ -34,7 +34,7 @@ jobs:
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:/repo:ro" -v "$report:/report" "$image" \
             git /repo --log-opts="--all" --redact=100 --no-banner --no-color --exit-code 1 \
-            --report-format json --report-path /report/findings.json || rc=$?
+            --gitleaks-ignore-path /repo/.gitleaksignore --report-format json --report-path /report/findings.json || rc=$?
           if [[ -s "$report/findings.json" ]]; then
             jq '[.[] | {RuleID,File,StartLine,EndLine,Commit,Fingerprint}]' "$report/findings.json"
           fi
@@ -101,34 +101,7 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             -v "$PWD/apps.example.yml:/config/apps.yml:ro" fdroid-updater:ci validate
           test "$(docker run --rm fdroid-updater:ci --version)" = "$(cat VERSION)"
-  publish:
-    needs: verify
-    # Publishing is deliberately disabled until a source-complete release
-    # workflow can promote the exact reviewed images without rebuilding.
-    if: ${{ false }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Build, scan and publish updater and web images
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan tested runtime images
         run: |
-          set -euo pipefail
-          version="$(cat VERSION)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$ ]]
-          image=ghcr.io/nyxorlabs/f-droid-updater
-          docker build --pull --no-cache --tag "$image:$version" --tag "$image:sha-$GITHUB_SHA" .
-          docker build --pull --no-cache --file Dockerfile.web --tag "$image:web-$version" --tag "$image:web-sha-$GITHUB_SHA" .
-          bash scripts/scan-image.sh "$image:$version"
-          bash scripts/scan-image.sh "$image:web-$version"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:web-$version"
-          docker push "$image:web-sha-$GITHUB_SHA"
-          docker push "$image:$version"
-          docker push "$image:sha-$GITHUB_SHA"
-          docker logout ghcr.io
+          bash scripts/scan-image.sh fdroid-updater:ci
+          bash scripts/scan-image.sh fdroid-web:ci

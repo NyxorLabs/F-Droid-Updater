@@ -2,7 +2,7 @@
 
 For new installations from RC.3, prefer [the simplified installation guide](INSTALL.md). This older multi-file procedure remains supported.
 
-This is a release-candidate installation path for an entirely new repository. Do not execute it in an existing migration directory. It uses a separate bootstrap, then the existing signed snapshot engine. The original APK files are not re-signed.
+This is an alternative bootstrap installation path for an entirely new repository. Do not execute it in an existing migration directory. It uses a separate bootstrap, then the existing signed snapshot engine. The original APK files are not re-signed.
 
 1. Copy the matching release files (apps.example.yml, compose.bootstrap.yml, compose.migration.yml, compose.fresh.yml, compose.migration.scheduler.yml, compose.production.yml, nginx/ and web/) into a new directory. Edit the local apps.example.yml to contain only desired GitHub applications. Independently verify each Android signer fingerprint; all initial apps require a pin. Configure required GPG primary fingerprints and public keys in fresh-data/upstream/<application-id>.asc. The v2rayNG F-Droid package requires GPG.
 2. As root, create a private directory writable by container UID 10001:
