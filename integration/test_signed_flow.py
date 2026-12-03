@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import zipfile
 
 import yaml
 from PIL import Image
@@ -15,7 +16,7 @@ from updater.config import App
 from updater.github import Asset
 from updater.migration import audit, prepare, signed_json, inventory
 from updater.repository import (ALIAS, RepositoryError, command, create_key,
-    init_test, key_fingerprint, publish_test, prune_test, read_object)
+    init_test, key_fingerprint, publish_test, prune_test, read_object, read_signed_index)
 from updater.staging import sha256_file, stage
 from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
@@ -108,6 +109,33 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(publish_test(test_root, staging, [app], skip_unchanged=True).readlink(),
                              previous)
             self.assertEqual(prune_test(test_root, staging, [app]), [])
+            # The independent verifier authenticates the exact returned JSON.
+            entry = current / "entry.jar"
+            self.assertIn("index", read_signed_index(entry, fingerprint))
+            self.assertIsInstance(read_signed_index(current / "index-v1.jar", fingerprint,
+                                                   legacy=True), dict)
+            with self.assertRaises(RepositoryError):
+                read_signed_index(entry, "0" * 64)
+            with self.assertRaises(RepositoryError):
+                read_signed_index(current / "index-v1.jar", fingerprint)
+            unsigned = root / "unsigned-index.jar"
+            with zipfile.ZipFile(unsigned, "w") as jar:
+                jar.writestr("entry.json", "{}")
+            with self.assertRaises(RepositoryError):
+                read_signed_index(unsigned, fingerprint)
+            extra = root / "extra-index.jar"
+            shutil.copyfile(entry, extra)
+            with zipfile.ZipFile(extra, "a") as jar:
+                jar.writestr("untrusted.json", "{}")
+            with self.assertRaises(RepositoryError):
+                read_signed_index(extra, fingerprint)
+            tampered = root / "tampered-index.jar"
+            with zipfile.ZipFile(entry) as original, zipfile.ZipFile(tampered, "w") as jar:
+                for item in original.infolist():
+                    jar.writestr(item, b"{}" if item.filename == "entry.json"
+                                 else original.read(item))
+            with self.assertRaises(RepositoryError):
+                read_signed_index(tampered, fingerprint)
             # Copy the generated repository into a legacy fixture, then reproduce
             # old fdroidserver behavior with two indexed onboarding files.
             legacy = root / "legacy"
