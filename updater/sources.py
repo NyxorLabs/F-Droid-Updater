@@ -13,16 +13,23 @@ MAX_SOURCES = 200
 MAX_CONFIG = 256 * 1024
 
 
+def normalize_repository(value):
+    value = value.strip()
+    match = re.fullmatch(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)(?:/releases(?:/latest)?|/)?", value)
+    if match:
+        value = match[1]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+        raise ConfigError("Enter a GitHub repository URL")
+    return value
+
+
 def source_from_form(values):
     if set(values) != set(SOURCE_FIELDS):
         raise ConfigError("Unexpected source fields")
     if any(not isinstance(value, str) for value in values.values()):
         raise ConfigError("Invalid source field")
     source = {key: value.strip() for key, value in values.items()}
-    repo = source["repository"]
-    match = re.fullmatch(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)(?:/releases(?:/latest)?|/)?", repo)
-    if match:
-        source["repository"] = match[1]
+    source["repository"] = normalize_repository(source["repository"])
     if not re.fullmatch(r"[0-9]{1,3}", source["keep_versions"]):
         raise ConfigError("Keep versions must be an integer from 1 to 100")
     source["keep_versions"] = int(source["keep_versions"])

@@ -10,11 +10,8 @@ from .staging import sha256_file
 
 MAX_SIGNATURE = 65536
 MAX_KEY = 1024 * 1024
-REQUIRED_APPS = {"com.v2ray.ang.fdroid"}
-
-
 def required(app):
-    return app.id in REQUIRED_APPS or app.gpg_fingerprint is not None
+    return app.gpg_fingerprint is not None
 
 
 def gpg_run(home, *args):

@@ -226,7 +226,7 @@ def run_web():
     from waitress import serve
     paths = layout(os.environ.get("FDROID_DATA_DIR", "/data"), os.environ.get("FDROID_REPOSITORY_DIR") or None)
     admin = Admin(paths["config"], paths["bootstrap"], os.environ.get("FDROID_ADMIN_USER", "admin"),
-                  os.environ.get("FDROID_ADMIN_PASSWORD", ""))
+                  os.environ.get("FDROID_ADMIN_PASSWORD", ""), work=paths["work"])
     app = WebApp(admin, paths["public"], Path(__file__).resolve().parents[1] / "web")
     serve(app, host="0.0.0.0", port=8080, threads=8, channel_timeout=60,
           max_request_body_size=MAX_BODY, expose_tracebacks=False)

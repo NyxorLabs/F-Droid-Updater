@@ -118,7 +118,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.source_save(repository="https://example.net/a/b")[0], "400")
         self.assertEqual(self.source_save(signer_sha256="")[0], "400")
         self.assertEqual(self.source_save(asset_pattern="[")[0], "400")
-        self.assertEqual(self.source_save(id="com.v2ray.ang.fdroid")[0], "400")
+        self.assertEqual(self.source_save(id="com.v2ray.ang.fdroid", gpg_fingerprint="invalid")[0], "400")
         self.assertEqual(self.source_save()[0], "303")
         before = self.app.sources.path.read_bytes()
         self.assertEqual(self.source_save()[0], "400")

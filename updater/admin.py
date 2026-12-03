@@ -17,7 +17,10 @@ import threading
 import time
 from urllib.parse import parse_qs
 
-from .apk import atomic_json
+from .apk import atomic_json, VerificationError
+from .github import GitHub, TransferError
+from .discover import inspect_selected
+from .sources import normalize_repository
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
 from .config import ConfigError
@@ -44,7 +47,7 @@ def settings(values):
 
 
 class Admin:
-    def __init__(self, config_dir, bootstrap, username, password):
+    def __init__(self, config_dir, bootstrap, username, password, *, work=None, github=None):
         if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username):
             raise ValueError("Invalid administrator username")
         if not isinstance(password, str) or not 12 <= len(password) <= 128 or any(ord(c) < 32 for c in password):
@@ -57,6 +60,10 @@ class Admin:
             raise ValueError("Bootstrap storage must be a dedicated directory")
         self.path = self.directory / "settings.json"
         self.sources = Sources(self.directory)
+        self.work = Path(work) if work is not None else self.directory
+        self.github = github or GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
+        self.discovery = {}
+        self.discovery_lock = threading.Lock()
         self.expected = hashlib.sha256((username + ":" + password).encode()).digest()
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -131,13 +138,15 @@ class Admin:
                               '<button type="submit">Remove source</button></form>')
             output.append("</details>")
         if not locked:
-            output.append("<h3>Add GitHub source</h3>" + form())
-        output.append("<p class=\"note\">Verify the original Android signer independently. "
-                      "Sources requiring GPG also need a trusted public key; browser key import is pending. "
-                      "No APKs are downloaded by this preview.</p></section>")
+            output.append(f'<h3>Add application</h3><form action="/admin/discover" method="post">'
+                          f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                          '<label>GitHub URL<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
+                          '<button type="submit">Find APKs</button></form>'
+                          '<details><summary>Advanced: manual source</summary>' + form() + '</details>')
+        output.append("<p class=\"note\">Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import and scheduled updates are pending.</p></section>")
         return "".join(output)
 
-    def page(self, current, message="", apps=None):
+    def page(self, current, message="", apps=None, wizard=""):
         values = current or DEFAULTS
         if apps is None:
             apps = self.sources.read()
@@ -173,8 +182,64 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 <label for="description">Description</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">Update interval (seconds)</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
 <button type="submit">Save settings</button></fieldset></form></section>
-{self.source_panel(apps, self.identity_exists())}
+{wizard or self.source_panel(apps, self.identity_exists())}
 <footer><p><a href="{source}">Source code (GPL-3.0-only)</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">Release source materials and licenses</a></p></footer></main></html>"""
+
+    def discover(self, start, path, form):
+        # Serialize network inspection without holding the settings lock.
+        if not self.discovery_lock.acquire(blocking=False):
+            return self.respond(start, "409 Conflict", "Another inspection is running")
+        try:
+            with self.lock:
+                if self.identity_exists():
+                    return self.respond(start, "409 Conflict", "Published source changes are not enabled yet")
+                current, apps = self.read(), self.sources.read()
+            if path == "/admin/discover":
+                repo = normalize_repository(form["repository"][0])
+                assets = self.github.list_apks(repo)
+                ticket = secrets.token_urlsafe(24)
+                now = time.monotonic()
+                self.discovery = {k: v for k, v in self.discovery.items() if now - v[0] < 900}
+                if len(self.discovery) >= 8:
+                    self.discovery.pop(next(iter(self.discovery)))
+                self.discovery[ticket] = (now, assets)
+                options = "".join(
+                    f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"> '
+                    f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
+                wizard = (f'<section><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>'
+                          '<p>Select APKs (one variant per Android package for now).</p>'
+                          '<form action="/admin/discover/add" method="post">'
+                          f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                          f'<input type="hidden" name="ticket" value="{ticket}">{options}'
+                          '<label>Versions to retain<input name="keep_versions" type="number" min="1" max="100" value="3" required></label>'
+                          '<p>Adding trusts the verified certificate of the first APK (TOFU). '
+                          'Use only GitHub sources you trust.</p><button>Add application</button></form>'
+                          '<p><a href="/admin/">Cancel</a></p></section>')
+                return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
+            record = self.discovery.get(form["ticket"][0])
+            if not record or time.monotonic() - record[0] >= 900:
+                raise ConfigError("Release selection expired; search again")
+            raw_ids = form["asset"]
+            if any(not re.fullmatch(r"[0-9]{1,20}", item) for item in raw_ids):
+                raise ConfigError("Invalid asset selection")
+            keep = form["keep_versions"][0]
+            if not re.fullmatch(r"[0-9]{1,3}", keep) or not 1 <= int(keep) <= 100:
+                raise ConfigError("Invalid version retention")
+            new = inspect_selected(self.github, record[1], {int(item) for item in raw_ids}, self.work, int(keep))
+            with self.lock:
+                if self.identity_exists():
+                    return self.respond(start, "409 Conflict", "Published source changes are not enabled yet")
+                self.sources.write([*self.sources.read(), *new])
+            self.discovery.pop(form["ticket"][0], None)
+            return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
+        except (ValueError, RepositoryError, TransferError, VerificationError) as exc:
+            with self.lock:
+                current, apps = self.read(), self.sources.read()
+            return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
+        except OSError:
+            return self.respond(start, "503 Service Unavailable", "Inspection storage unavailable")
+        finally:
+            self.discovery_lock.release()
 
     def identity_exists(self):
         path = self.bootstrap / "initialized"
@@ -184,7 +249,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete"):
+        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/discover", "/admin/discover/add"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -226,15 +291,21 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             if len(raw) != length:
                 raise ValueError()
             form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=True,
-                            max_num_fields=8, encoding="utf-8", errors="strict")
+                            max_num_fields=16, encoding="utf-8", errors="strict")
             expected = (set(FIELDS) if path == "/admin/settings" else
-                        set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else {"id"})
-            if set(form) != expected | {"csrf"} or any(len(v) != 1 for v in form.values()):
+                        set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else
+                        {"repository"} if path == "/admin/discover" else
+                        {"ticket", "asset", "keep_versions"} if path == "/admin/discover/add" else {"id"})
+            if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
+                raise ValueError()
+            if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
                 raise ValueError()
         except (ValueError, UnicodeError):
             return self.respond(start, "400 Bad Request", "Invalid form")
         if not hmac.compare_digest(form["csrf"][0].encode("utf-8"), self.csrf.encode("ascii")):
             return self.respond(start, "403 Forbidden", "Invalid form token")
+        if path in ("/admin/discover", "/admin/discover/add"):
+            return self.discover(start, path, form)
         with self.lock:
             try:
                 current = self.read()

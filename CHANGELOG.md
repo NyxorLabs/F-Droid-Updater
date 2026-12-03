@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.6 (development)
+
+- Discover GitHub stable release APKs in the admin UI and select them without entering package IDs or signer fingerprints. Inspect selected APKs and pin the verified first-use Android certificate; derive conservative filename filters.
+- Optional GPG verification for all sources; configured pins remain enforced. Multiple distinct Android packages can be added together; multiple variants of one package are pending update-engine support.
+- Fix HTTP CI extraction of a single CSRF token from the multi-form page. Scheduled publication is still pending.
+
 ## 2.1.0-alpha.5 (development)
 
 - Manage initial GitHub sources from the authenticated administration page: add, edit and remove repository URLs, Android IDs, APK filters, signer pins and retention counts.

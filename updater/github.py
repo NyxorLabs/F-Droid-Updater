@@ -93,8 +93,10 @@ class GitHub:
             self.sleep(delay)
         raise TransferError("No transfer attempts configured")
 
-    def latest(self, app):
-        url = f"https://api.github.com/repos/{app.repository}/releases/latest"
+    def release(self, repository):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", repository):
+            raise TransferError("Invalid GitHub repository")
+        url = f"https://api.github.com/repos/{repository}/releases/latest"
 
         def request():
             req = Request(url, headers={
@@ -116,8 +118,13 @@ class GitHub:
                 raise TransferError("Invalid GitHub release object")
             return release
 
-        release = self.retry(request)
-        asset = select_asset(app, release)
+        return self.retry(request)
+
+    def latest(self, app):
+        release = self.release(app.repository)
+        return self.make_asset(app.repository, release, select_asset(app, release))
+
+    def make_asset(self, repository, release, asset):
         tag = release.get("tag_name")
         name, size, asset_id = asset["name"], asset.get("size"), asset.get("id")
         if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}", tag):
@@ -131,9 +138,23 @@ class GitHub:
                                    or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)):
             raise TransferError("Unsupported asset digest")
         # Construct rather than trust a URL supplied in JSON. No API token on APK requests.
-        url = f"https://github.com/{app.repository}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
+        url = f"https://github.com/{repository}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
         return Asset(asset_id, name, size, digest[7:].lower() if digest else None,
-                     url, tag, app.repository)
+                     url, tag, repository)
+
+    def list_apks(self, repository):
+        release = self.release(repository)
+        if release.get("draft") is not False or release.get("prerelease") is not False:
+            raise TransferError("Only stable published releases are supported")
+        items = release.get("assets")
+        if not isinstance(items, list):
+            raise TransferError("Release has no asset list")
+        assets = [self.make_asset(repository, release, item) for item in items
+                  if isinstance(item, dict) and isinstance(item.get("name"), str)
+                  and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*\.apk", item["name"])]
+        if not assets or len(assets) > 100 or len({a.id for a in assets}) != len(assets):
+            raise TransferError("No APKs or ambiguous release assets")
+        return assets
 
     def transfer(self, asset, write):
         if not allowed_url(asset.url, {"github.com"}):
