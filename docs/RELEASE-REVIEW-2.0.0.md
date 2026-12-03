@@ -91,3 +91,7 @@ A complete offline mirror, exhaustive cryptographic provenance, authentication o
 Previously distributed RC images require their own source/notice remediation based on their actual identities; do not relabel Stable evidence. Mirrored APK redistribution is a separate operator obligation; the tested runtime build definitions do not package the APKs. Neither topic is a reason to repeat the Stable dependency inventory. This prioritization does not extinguish any earlier distribution obligations.
 
 No new workflow, binary build, mirror run, publication or deployment is authorized by this documentation change.
+
+## Current hosting decision — GitHub-first
+
+The maintainer approved GitHub Repository, GitHub Releases and GHCR as the distribution platform. TrueNAS is an optional private backup only; no new NAS copy, NAS access or full offline mirror is required for public delivery. Keep existing backups untouched. The public source offer must be self-contained in its directions and independent of private infrastructure, with exact upstream source locations used only as permitted by the relevant licenses. Required source and notice access, including applicable GPLv2/LGPLv2.x terms, remains a release condition. No candidate rebuild, image push or release publication is authorized by this hosting decision.
