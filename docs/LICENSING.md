@@ -72,3 +72,7 @@ Run 46935807952 resolved all four Alpine exceptions (18 tests passed). The conso
 ## Source notice collection
 
 Run 46939748615 successfully consolidated the reports, restored the exact candidate images and passed isolated smoke tests and the vulnerability gate. The updater still reported 195 HIGH and 15 CRITICAL findings; the gate checks findings with available fixes, not absence of vulnerabilities. The consolidated evidence is artifact 15637831654. The new source-notices workflow validates that bundle and collects candidate license and copyright texts from checksum-matched Alpine, Nginx and Rust archives without unpacking or executing upstream code. It records text hashes, original paths, Cargo metadata and gaps. Filename-based collection is not a comprehensive file-level review: patches, nonarchive source inputs, license-file paths, headers, installed scope and all missing texts require review. The previous consolidation workflow is now manual-only to avoid duplicate scans. Publication remains disabled.
+
+## Remaining notice exceptions
+
+See [NOTICE-REVIEW.md](NOTICE-REVIEW.md) for the four missing named notice archives and observed installed-package boundaries. Run 46941562816 collected 246 unique notice texts; 131 of 135 archives had named notice candidates. The follow-up retains the four exact source archives for header inspection and manual review instead of repeating all downloads. This is not a completed corresponding-source offer.
