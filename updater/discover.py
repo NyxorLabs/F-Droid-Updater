@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from .apk import inspect_apk, VerificationError
 from .config import App, ConfigError, parse_config
 from .staging import stage, sha256_file
+from .selection import SelectionError
 
 
 def filename_rule(asset, info, assets):
@@ -26,6 +27,8 @@ def filename_rule(asset, info, assets):
             break
     if sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
         pattern = re.escape(asset.name)
+    if len(pattern) > 256 or sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
+        raise SelectionError("Cannot derive an unambiguous filename filter")
     return pattern
 
 

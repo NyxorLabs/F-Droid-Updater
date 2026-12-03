@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from updater.github import Asset
+from updater.config import App
 from urllib.parse import urlencode
 
 from updater.admin import Admin, MAX_BODY
@@ -128,3 +131,32 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.request("/admin/sources/delete", "POST", values={
             "csrf": self.app.csrf, "id": "org.example.app"})[0], "409")
         self.assertEqual(self.app.sources.path.read_bytes(), before)
+
+
+    def test_discovery_uses_server_side_asset_selection(self):
+        assets = [Asset(17, "app-1.0-arm64.apk", 1024, None, "", "v1.0", "example/app"),
+                  Asset(18, "app-1.0-x86.apk", 1024, None, "", "v1.0", "example/app")]
+        with patch.object(self.app.github, "list_apks", return_value=assets) as lookup:
+            code, _, body = self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "https://github.com/example/app"})
+            self.assertEqual(code, "200")
+            self.assertIn("app-1.0-arm64.apk", body)
+            lookup.assert_called_once_with("example/app")
+        ticket, = self.app.discovery
+        app = App("org.example.app", "example/app", r"app-[0-9.]+-arm64\.apk", 3, "a"*64)
+        with patch("updater.admin.inspect_selected", return_value=[app]) as inspect:
+            code, _, _ = self.request("/admin/discover/add", "POST", values={
+                "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3"})
+            self.assertEqual(code, "303")
+            inspect.assert_called_once_with(self.app.github, assets, {17}, self.app.work, 3)
+        self.assertEqual(load_config(self.config / "apps.yml"), (app,))
+        self.assertNotIn(ticket, self.app.discovery)
+
+    def test_discovery_rejects_untrusted_repository_and_expired_ticket(self):
+        with patch.object(self.app.github, "list_apks") as lookup:
+            self.assertEqual(self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "https://example.net/app"})[0], "400")
+            lookup.assert_not_called()
+        self.assertEqual(self.request("/admin/discover/add", "POST", values={
+            "csrf": self.app.csrf, "ticket": "missing", "asset": "17", "keep_versions": "3"})[0], "400")
+        self.assertEqual(self.app.sources.read(), ())

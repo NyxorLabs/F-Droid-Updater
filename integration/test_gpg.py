@@ -41,8 +41,7 @@ class GpgIntegration(unittest.TestCase):
             with self.assertRaises(VerificationError):
                 verify_detached(apk, sig.read_bytes(), key, fingerprint)
             app = App("com.v2ray.ang.fdroid", "example/fixture", ".*", 2, "a"*64)
-            with self.assertRaises(VerificationError):
-                verify_release(app, None, apk, "", None, root)
+            self.assertEqual(verify_release(app, None, apk, "", None, root), "android_only")
             app = replace(app, gpg_fingerprint=fingerprint)
             with self.assertRaises(VerificationError):
                 verify_release(app, None, apk, "", None, root)

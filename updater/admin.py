@@ -172,7 +172,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 .note{{opacity:.85}}a{{color:inherit}}
 </style><main><header><h1>F-Droid Updater</h1><a href="/">Public repository</a></header>
 <p>Administration / Управление</p><section><h2>Repository status</h2><p>{escape(status)}</p>
-<p class="note">This preview configures the repository. Automatic downloads in managed mode are not enabled yet.</p></section>
+<p class="note">GitHub release APKs can be inspected and saved. Scheduled downloads in managed mode are not enabled yet.</p></section>
 <section><h2>Repository settings</h2><p role="status">{escape(message)}</p>
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">

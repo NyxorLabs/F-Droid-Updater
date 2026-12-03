@@ -23,6 +23,8 @@ from updater.cleanup import prune_migrated
 from updater.fresh import fresh_init
 from updater.install import ensure_installed, fresh_install
 from updater.onboarding import connection_files
+from updater.discover import inspect_selected
+from updater.selection import select_asset
 
 
 PACKAGE = "com.nyxorlabs.fixture"
@@ -92,6 +94,13 @@ class SignedFlow(unittest.TestCase):
                 self.assertEqual(info.signer_sha256, signer)
                 originals[code] = apk
                 assets[code] = (asset, path, digest)
+            inspected = inspect_selected(LocalTransfer(originals[3]), [assets[3][0]], {3}, root, 3)
+            self.assertEqual(inspected[0].id, PACKAGE)
+            self.assertEqual(inspected[0].signer_sha256, signer)
+            self.assertEqual(inspected[0].keep_versions, 3)
+            selected = select_asset(inspected[0], {"draft": False, "prerelease": False,
+                "assets": [{"name": "fixture-1.0.4.apk"}, {"name": "fixture-1.0.4-x86.apk"}]})
+            self.assertEqual(selected["name"], "fixture-1.0.4.apk")
             # Exercise the actual reuse and rollback checks.
             asset, path, digest = assets[3]
             self.assertTrue(stage(staging, app, asset, LocalTransfer(originals[3]))[2])
