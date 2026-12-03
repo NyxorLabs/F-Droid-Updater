@@ -48,3 +48,7 @@ See [RELEASE-REVIEW-2.0.0.md](RELEASE-REVIEW-2.0.0.md) for the concrete maintain
 ## Unpublished release draft
 
 A separate workflow prepares a GitHub Release draft for the exact stable revision 71d28f7459d967338d031c47e01bea6c703181a1, with source review attachments and explicit unresolved notices. It refuses to modify any existing release or tag, does not upload binaries, and never publishes the draft. The attachments are not a completed source offer. See [manual notice findings](MANUAL-NOTICE-REVIEW-2.0.0.md). The draft helps preserve materials outside Actions retention; the saved candidate image archive still needs independent preservation. Do not publish until the documented release blockers are resolved.
+
+## Draft confirmed and binary preservation
+
+Run 47122711475 created unpublished release draft 467834017 with six review assets at the exact tested source revision. The source materials are retained in the draft; the binary archive remains an expiring Actions artifact. See [RELEASE-PROMOTION.md](RELEASE-PROMOTION.md) for private local preservation and the gated promotion procedure. No new source-audit workflow, image load or public push is performed.
