@@ -41,7 +41,7 @@ def main(argv=None):
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init", "fresh-install", "serve"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init", "fresh-install", "serve", "admin"])
     args = parser.parse_args(argv)
     if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
         parser.error("--app is only valid for discover, stage, inspect or verify")
@@ -51,6 +51,14 @@ def main(argv=None):
         parser.error("--auto-prune requires a scheduler command")
     if not 300 <= args.interval <= 604800:
         parser.error("--interval must be 300 to 604800 seconds")
+    if args.command == "admin":
+        from .admin import run_admin
+        try:
+            run_admin(args.config.parent, args.fresh_root)
+            return 0
+        except (ValueError, RepositoryError, OSError) as exc:
+            print(f"Management startup: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command in ("status", "health"):
         import json
         state = read_status(args.state)

@@ -20,7 +20,7 @@ from .upstream import required, verify_release, MAX_KEY
 DEFAULT_DESCRIPTION = "Original developer-signed Android APKs."
 
 
-def fresh_init(root, url, name, apps, client=None, *, description=DEFAULT_DESCRIPTION, icon=None):
+def validate_repository_settings(url, name, description):
     if not valid_url(url) or urlsplit(url).path not in ("/repo", "/fdroid/repo"):
         raise RepositoryError("Fresh repository URL must be HTTPS with /repo or /fdroid/repo")
     if not isinstance(name, str) or not name.strip() or len(name) > 100 or any(ord(c) < 32 for c in name):
@@ -28,6 +28,10 @@ def fresh_init(root, url, name, apps, client=None, *, description=DEFAULT_DESCRI
     if (not isinstance(description, str) or not description.strip() or len(description) > 1000
             or any(ord(c) < 32 and c != "\n" for c in description)):
         raise RepositoryError("Repository description must contain 1 to 1000 printable characters")
+
+
+def fresh_init(root, url, name, apps, client=None, *, description=DEFAULT_DESCRIPTION, icon=None):
+    validate_repository_settings(url, name, description)
     if not apps or any(not app.signer_sha256 for app in apps):
         raise RepositoryError("All initial apps require independently trusted Android signer pins")
     if any(required(app) and not app.gpg_fingerprint for app in apps):

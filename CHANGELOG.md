@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-alpha.2 (development)
+
+- Start an authenticated management UI on empty persistent storage without a signing key or applications.
+- Save repository URL, name, description and interval atomically; prevent unauthenticated and cross-site form writes.
+- Use named volumes in the TrueNAS Custom App example and separate service health from repository publication readiness.
+- Source management and the managed update scheduler are not connected in this preview; the standalone serve command remains available.
+
 ## 2.1.0-alpha.1 (development)
 
 - Add a normal service entrypoint for fresh deployments: initialize once, verify existing data on restart and schedule release checks automatically.
