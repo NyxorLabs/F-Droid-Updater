@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.5 (development)
+
+- Manage initial GitHub sources from the authenticated administration page: add, edit and remove repository URLs, Android IDs, APK filters, signer pins and retention counts.
+- Store validated configuration atomically in the application data directory in the existing updater-compatible format. Prevent duplicate package IDs and unsafe or unauthorized changes.
+- Editing is currently limited to before initialization; automated downloading from the managed UI and GPG public-key import remain pending.
+
 ## 2.1.0-alpha.4 (development)
 
 - Replace direct fdroidserver Python imports with an independent OpenJDK JAR verifier. Keep fdroidserver as an external CLI for index generation.

@@ -7,6 +7,7 @@ import unittest
 from urllib.parse import urlencode
 
 from updater.admin import Admin, MAX_BODY
+from updater.config import load_config
 
 
 class AdminTests(unittest.TestCase):
@@ -87,3 +88,43 @@ class AdminTests(unittest.TestCase):
         self.app.path.write_text("invalid")
         with self.assertRaises(ValueError):
             Admin(self.config, self.bootstrap, "admin", self.password)
+
+
+    def source_values(self, **changes):
+        return dict({"csrf": self.app.csrf, "original": "", "id": "org.example.app",
+                     "repository": "https://github.com/example/app/releases",
+                     "asset_pattern": r".*\.apk$", "keep_versions": "3",
+                     "signer_sha256": "a" * 64, "gpg_fingerprint": ""}, **changes)
+
+    def source_save(self, **changes):
+        return self.request("/admin/sources/save", "POST", values=self.source_values(**changes))
+
+    def test_source_crud_and_restart(self):
+        self.assertEqual(self.source_save()[0], "303")
+        path = self.config / "apps.yml"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(load_config(path)[0].repository, "example/app")
+        self.app = Admin(self.config, self.bootstrap, "admin", self.password)
+        self.assertIn("org.example.app", self.request()[2])
+        self.assertEqual(self.source_save(original="org.example.app", keep_versions="5")[0], "303")
+        self.assertEqual(load_config(path)[0].keep_versions, 5)
+        self.assertEqual(self.request("/admin/sources/delete", "POST", values={
+            "csrf": self.app.csrf, "id": "org.example.app"})[0], "303")
+        self.assertEqual(self.app.sources.read(), ())
+
+    def test_source_validation_and_permissions(self):
+        self.assertEqual(self.request("/admin/sources/save", "POST", auth=False, values=self.source_values())[0], "401")
+        self.assertEqual(self.source_save(csrf="wrong")[0], "403")
+        self.assertEqual(self.source_save(repository="https://example.net/a/b")[0], "400")
+        self.assertEqual(self.source_save(signer_sha256="")[0], "400")
+        self.assertEqual(self.source_save(asset_pattern="[")[0], "400")
+        self.assertEqual(self.source_save(id="com.v2ray.ang.fdroid")[0], "400")
+        self.assertEqual(self.source_save()[0], "303")
+        before = self.app.sources.path.read_bytes()
+        self.assertEqual(self.source_save()[0], "400")
+        self.assertEqual(self.source_save(original="org.missing.app")[0], "400")
+        (self.bootstrap / "initialized").mkdir()
+        self.assertEqual(self.source_save(original="org.example.app", keep_versions="2")[0], "409")
+        self.assertEqual(self.request("/admin/sources/delete", "POST", values={
+            "csrf": self.app.csrf, "id": "org.example.app"})[0], "409")
+        self.assertEqual(self.app.sources.path.read_bytes(), before)

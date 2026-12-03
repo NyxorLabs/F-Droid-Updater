@@ -1,0 +1,81 @@
+"""Persistent application sources shared by the admin UI and update engine."""
+from dataclasses import asdict
+import json
+from pathlib import Path
+import re
+
+from .apk import atomic_json
+from .config import ConfigError, parse_config
+from .upstream import required
+
+SOURCE_FIELDS = ("id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint")
+MAX_SOURCES = 200
+MAX_CONFIG = 256 * 1024
+
+
+def source_from_form(values):
+    if set(values) != set(SOURCE_FIELDS):
+        raise ConfigError("Unexpected source fields")
+    if any(not isinstance(value, str) for value in values.values()):
+        raise ConfigError("Invalid source field")
+    source = {key: value.strip() for key, value in values.items()}
+    repo = source["repository"]
+    match = re.fullmatch(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)(?:/releases(?:/latest)?|/)?", repo)
+    if match:
+        source["repository"] = match[1]
+    if not re.fullmatch(r"[0-9]{1,3}", source["keep_versions"]):
+        raise ConfigError("Keep versions must be an integer from 1 to 100")
+    source["keep_versions"] = int(source["keep_versions"])
+    source["signer_sha256"] = source["signer_sha256"].replace(":", "").lower() or None
+    source["gpg_fingerprint"] = source["gpg_fingerprint"].replace(" ", "").upper() or None
+    app = parse_config({"apps": [source]})[0]
+    if not app.signer_sha256:
+        raise ConfigError("Independently verified Android signer SHA-256 is required")
+    if required(app) and not app.gpg_fingerprint:
+        raise ConfigError("Trusted GPG fingerprint is required for this source")
+    return app
+
+
+class Sources:
+    def __init__(self, directory):
+        self.path = Path(directory) / "apps.yml"
+
+    def read(self):
+        if self.path.is_symlink():
+            raise ConfigError("Unsafe application configuration")
+        if not self.path.exists():
+            return ()
+        if not self.path.is_file() or self.path.stat().st_size > MAX_CONFIG:
+            raise ConfigError("Invalid application configuration file")
+        try:
+            # JSON is a YAML subset, so the existing updater can load this file.
+            return parse_config(json.loads(self.path.read_text(encoding="utf-8")), allow_empty=True)
+        except (ValueError, UnicodeError, OSError) as exc:
+            raise ConfigError("Cannot read application configuration") from exc
+
+    def write(self, apps):
+        if len(apps) > MAX_SOURCES:
+            raise ConfigError("Too many configured sources")
+        payload = {"apps": [asdict(app) for app in apps]}
+        parse_config(payload, allow_empty=True)
+        if len(json.dumps(payload).encode()) > MAX_CONFIG:
+            raise ConfigError("Application configuration is too large")
+        atomic_json(self.path, payload)
+
+    def save(self, original, values):
+        apps = list(self.read())
+        app = source_from_form(values)
+        if original:
+            matches = [i for i, old in enumerate(apps) if old.id == original]
+            if len(matches) != 1:
+                raise ConfigError("Source no longer exists")
+            apps[matches[0]] = app
+        else:
+            apps.append(app)
+        self.write(apps)
+
+    def delete(self, app_id):
+        apps = self.read()
+        if not any(app.id == app_id for app in apps):
+            raise ConfigError("Source no longer exists")
+        self.write([app for app in apps if app.id != app_id])

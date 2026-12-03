@@ -26,9 +26,14 @@ def load_config(path: Path) -> tuple[App, ...]:
             data = yaml.safe_load(handle)
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise ConfigError("Cannot read configuration") from exc
+    return parse_config(data)
+
+
+def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
+    """Validate managed and file-based configuration with the same rules."""
     if not isinstance(data, dict) or set(data) != {"apps"}:
         raise ConfigError("Expected a mapping containing only apps")
-    if not isinstance(data["apps"], list) or not data["apps"]:
+    if not isinstance(data["apps"], list) or (not data["apps"] and not allow_empty):
         raise ConfigError("apps must be a non-empty list")
     result = []
     ids = set()

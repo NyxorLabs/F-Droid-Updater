@@ -20,6 +20,8 @@ from urllib.parse import parse_qs
 from .apk import atomic_json
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
+from .config import ConfigError
+from .sources import Sources, SOURCE_FIELDS
 
 MAX_BODY = 16384
 FIELDS = ("url", "name", "description", "interval")
@@ -54,6 +56,7 @@ class Admin:
         if self.bootstrap.is_symlink() or not self.bootstrap.is_dir():
             raise ValueError("Bootstrap storage must be a dedicated directory")
         self.path = self.directory / "settings.json"
+        self.sources = Sources(self.directory)
         self.expected = hashlib.sha256((username + ":" + password).encode()).digest()
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -61,6 +64,7 @@ class Admin:
         self.failed_auth = {}
         # Do not silently overwrite malformed settings when opening the UI.
         self.read()
+        self.sources.read()
 
     def read(self):
         if self.path.is_symlink():
@@ -90,11 +94,56 @@ class Admin:
         start(status, headers + list(extra))
         return [payload]
 
-    def page(self, current, message=""):
+    def source_panel(self, apps, locked):
+        def form(app=None):
+            data = vars(app) if app else {"keep_versions": 3, "asset_pattern": r".*\.apk$"}
+            e = lambda key: escape(str(data.get(key) or ""), quote=True)
+            original = e("id") if app else ""
+            fields = [
+                ("repository", "GitHub repository or URL", "https://github.com/owner/repo", 256, True),
+                ("id", "Android package ID", "org.example.app", 256, True),
+                ("asset_pattern", "APK filename filter (regular expression)", r".*\.apk$", 256, True),
+                ("keep_versions", "Versions to retain (1–100)", "3", 3, True),
+                ("signer_sha256", "Trusted Android signer SHA-256", "", 95, True),
+                ("gpg_fingerprint", "Trusted GPG fingerprint (optional)", "", 80, False),
+            ]
+            inputs = "".join(
+                f'<label>{label}<input name="{key}" value="{e(key)}" maxlength="{limit}" '
+                f'placeholder="{escape(hint, quote=True)}"{" required" if needed else ""}></label>'
+                for key, label, hint, limit, needed in fields)
+            return (f'<form action="/admin/sources/save" method="post">'
+                    f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                    f'<input type="hidden" name="original" value="{original}">'
+                    f'{inputs}<button type="submit">{"Save changes" if app else "Add source"}</button></form>')
+        output = [f'<section><h2>GitHub sources ({len(apps)})</h2>']
+        if not apps:
+            output.append("<p>No applications configured.</p>")
+        for app in apps:
+            label = escape(app.id + " · " + app.repository)
+            output.append(f'<details><summary>{label}</summary>')
+            if locked:
+                output.append("<p>Editing published sources will be enabled with the managed scheduler.</p>")
+            else:
+                output.append(form(app))
+                output.append(f'<form action="/admin/sources/delete" method="post">'
+                              f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                              f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
+                              '<button type="submit">Remove source</button></form>')
+            output.append("</details>")
+        if not locked:
+            output.append("<h3>Add GitHub source</h3>" + form())
+        output.append("<p class=\"note\">Verify the original Android signer independently. "
+                      "Sources requiring GPG also need a trusted public key; browser key import is pending. "
+                      "No APKs are downloaded by this preview.</p></section>")
+        return "".join(output)
+
+    def page(self, current, message="", apps=None):
         values = current or DEFAULTS
+        if apps is None:
+            apps = self.sources.read()
         e = lambda k: escape(str(values[k]), quote=True)
         status = "Repository data exists; initialization is locked." if self.identity_exists() else (
-            "Settings saved. Add GitHub sources in the next development version." if current else
+            "Settings saved. Configure GitHub sources below." if current else
             "Not configured. Save repository settings to get started.")
         disabled = " disabled" if self.identity_exists() else ""
         source = "https://github.com/NyxorLabs/F-Droid-Updater"
@@ -124,6 +173,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 <label for="description">Description</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">Update interval (seconds)</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
 <button type="submit">Save settings</button></fieldset></form></section>
+{self.source_panel(apps, self.identity_exists())}
 <footer><p><a href="{source}">Source code (GPL-3.0-only)</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">Release source materials and licenses</a></p></footer></main></html>"""
 
     def identity_exists(self):
@@ -134,7 +184,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings"):
+        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -158,13 +208,14 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             with self.lock:
                 try:
                     current = self.read()
+                    apps = self.sources.read()
                 except (ValueError, OSError, RepositoryError):
                     return self.respond(start, "503 Service Unavailable",
                                         "Invalid persisted settings; recover without overwriting them.")
-            return self.respond(start, "200 OK", self.page(current))
-        if path != "/admin/settings" or method != "POST":
+            return self.respond(start, "200 OK", self.page(current, apps=apps))
+        if path == "/admin/" or method != "POST":
             return self.respond(start, "405 Method Not Allowed", "Method not allowed",
-                                extra=[("Allow", "POST" if path == "/admin/settings" else "GET")])
+                                extra=[("Allow", "GET" if path == "/admin/" else "POST")])
         if environ.get("CONTENT_TYPE", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
             return self.respond(start, "415 Unsupported Media Type", "Unsupported form")
         try:
@@ -175,8 +226,10 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             if len(raw) != length:
                 raise ValueError()
             form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=True,
-                            max_num_fields=5, encoding="utf-8", errors="strict")
-            if set(form) != set(FIELDS) | {"csrf"} or any(len(v) != 1 for v in form.values()):
+                            max_num_fields=8, encoding="utf-8", errors="strict")
+            expected = (set(FIELDS) if path == "/admin/settings" else
+                        set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else {"id"})
+            if set(form) != expected | {"csrf"} or any(len(v) != 1 for v in form.values()):
                 raise ValueError()
         except (ValueError, UnicodeError):
             return self.respond(start, "400 Bad Request", "Invalid form")
@@ -185,15 +238,21 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         with self.lock:
             try:
                 current = self.read()
+                apps = self.sources.read()
             except (ValueError, OSError, RepositoryError):
                 return self.respond(start, "503 Service Unavailable", "Invalid persisted settings")
             if self.identity_exists():
-                return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized."))
+                return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized.", apps))
             try:
-                candidate = settings({k: form[k][0] for k in FIELDS})
-                atomic_json(self.path, candidate)
+                if path == "/admin/settings":
+                    candidate = settings({k: form[k][0] for k in FIELDS})
+                    atomic_json(self.path, candidate)
+                elif path == "/admin/sources/save":
+                    self.sources.save(form["original"][0], {k: form[k][0] for k in SOURCE_FIELDS})
+                else:
+                    self.sources.delete(form["id"][0])
             except (ValueError, RepositoryError) as exc:
-                return self.respond(start, "400 Bad Request", self.page(current, str(exc)))
+                return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
             except OSError:
                 return self.respond(start, "503 Service Unavailable", "Settings could not be saved")
         return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
