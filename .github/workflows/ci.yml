@@ -102,6 +102,48 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             -v "$PWD/apps.example.yml:/config/apps.yml:ro" fdroid-updater:ci validate
           test "$(docker run --rm fdroid-updater:ci --version)" = "$(cat VERSION)"
+      - name: Test fresh Custom App through HTTP
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          export CI_ADMIN_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$CI_ADMIN_PASSWORD"
+          cat > "$work/override.yml" <<'YAML'
+          services:
+            updater:
+              image: fdroid-updater:ci
+              environment:
+                FDROID_ADMIN_PASSWORD: "${CI_ADMIN_PASSWORD:?}"
+            web:
+              image: fdroid-web:ci
+          YAML
+          dc=(docker compose -p fdroid-admin-ci -f compose.truenas.yml -f "$work/override.yml")
+          cleanup() {
+            "${dc[@]}" logs --tail=80 || true
+            "${dc[@]}" down -v --remove-orphans || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 90
+          base=http://127.0.0.1:18091
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/admin/")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/fdroid/repo/entry.jar")" = 404
+          curl -fsS "$base/" -o "$work/public.html"
+          grep -q 'Подключить репозиторий' "$work/public.html"
+          auth="admin:$CI_ADMIN_PASSWORD"
+          curl -fsS -u "$auth" "$base/admin/" -o "$work/admin.html"
+          grep -q 'Not configured' "$work/admin.html"
+          csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/admin.html")
+          test -n "$csrf"
+          test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' \
+            --data-urlencode "csrf=$csrf" --data-urlencode "url=https://fdroid.example.org/fdroid/repo" \
+            --data-urlencode "name=CI repository" --data-urlencode "description=Test fixture" \
+            --data-urlencode "interval=300" "$base/admin/settings")" = 303
+          "${dc[@]}" up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 updater
+          curl -fsS -u "$auth" "$base/admin/" -o "$work/restarted.html"
+          grep -q 'CI repository' "$work/restarted.html"
+          grep -q 'Settings saved' "$work/restarted.html"
+          "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/bootstrap/initialized").exists()'
       - name: Scan tested runtime images
         run: |
           bash scripts/scan-image.sh fdroid-updater:ci
