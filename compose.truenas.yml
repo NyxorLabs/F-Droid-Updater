@@ -1,0 +1,76 @@
+# Fresh TrueNAS Custom App example (2.1 development; images not yet published).
+# Replace /mnt/POOL/fdroid-updater with a dedicated POSIX dataset, create the
+# listed files/directories and grant UID 10001 access before installation.
+# Choose a new HTTPS URL and a private address reachable by your reverse proxy.
+services:
+  updater:
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.1
+    command:
+      - --repo-url
+      - "https://fdroid.example.org/fdroid/repo"
+      - --repo-name
+      - "My F-Droid"
+      - --interval
+      - "21600"
+      - serve
+    restart: unless-stopped
+    stop_grace_period: 10m
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/config
+        target: /config
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/bootstrap
+        target: /bootstrap
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/private
+        target: /migration-private
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/public
+        target: /migration-public
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/staging
+        target: /staging
+        bind: {create_host_path: false}
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/state
+        target: /state
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python3", "-m", "updater", "health"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  web:
+    image: ghcr.io/nyxorlabs/f-droid-updater:web-2.1.0-alpha.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18091:8080"
+    volumes:
+      - type: bind
+        source: /mnt/POOL/fdroid-updater/public
+        target: /srv/fdroid
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/fdroid/repo/entry.jar"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
+    logging: *logs

@@ -41,13 +41,13 @@ def main(argv=None):
     parser.add_argument("--migration-secrets", type=Path, default=Path("/migration-secrets"))
     parser.add_argument("--migration-private", type=Path, default=Path("/migration-private"))
     parser.add_argument("--migration-public", type=Path, default=Path("/migration-public"))
-    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init", "fresh-install"])
+    parser.add_argument("command", choices=["validate", "discover", "stage", "inspect", "verify", "init-test", "publish-test", "prune-test", "cycle-test", "serve-test", "status", "health", "migration-audit", "migration-prepare", "migration-cycle", "migration-serve", "migration-prune", "migration-check", "fresh-init", "fresh-install", "serve"])
     args = parser.parse_args(argv)
     if args.app and args.command not in ("discover", "stage", "inspect", "verify"):
         parser.error("--app is only valid for discover, stage, inspect or verify")
     if args.apply and args.command not in ("prune-test", "migration-prune"):
         parser.error("--apply is only valid for prune-test or migration-prune")
-    if args.auto_prune and args.command not in ("cycle-test", "serve-test", "migration-cycle", "migration-serve"):
+    if args.auto_prune and args.command not in ("cycle-test", "serve-test", "migration-cycle", "migration-serve", "serve"):
         parser.error("--auto-prune requires a scheduler command")
     if not 300 <= args.interval <= 604800:
         parser.error("--interval must be 300 to 604800 seconds")
@@ -85,6 +85,21 @@ def main(argv=None):
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.command == "serve":
+        from .fresh import DEFAULT_DESCRIPTION
+        from .install import serve_installed
+        if not args.repo_url:
+            parser.error("serve requires --repo-url")
+        try:
+            return serve_installed(
+                args.config, args.fresh_root, args.migration_private, args.migration_public,
+                args.staging, args.state, args.repo_url, args.repo_name, args.interval,
+                description=(args.repo_description if args.repo_description is not None
+                             else DEFAULT_DESCRIPTION), icon=args.repo_icon, auto_prune=args.auto_prune)
+        except (ConfigError, RepositoryError, VerificationError, SelectionError, TransferError,
+                SchedulerError, OSError) as exc:
+            print(f"Repository startup: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            return 1
     if args.command == "fresh-install":
         import json
         from .fresh import DEFAULT_DESCRIPTION

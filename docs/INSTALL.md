@@ -1,4 +1,6 @@
-# Simplified installation (RC.3)
+# Installation
+
+This guide describes the published 2.0.0 release. The 2.1 development version adds a separate TrueNAS Custom App example (`compose.truenas.yml`) with automatic one-time initialization. It is not yet a published candidate. Existing repositories continue to use their version-specific upgrade instructions.
 
 For a completely new repository on a Docker Compose v2 host. The original signed APKs are mirrored without re-signing. An existing repository with a trusted key must use the migration guide instead; never initialize its storage with this procedure.
 

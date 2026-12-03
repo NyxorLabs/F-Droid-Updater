@@ -151,7 +151,7 @@ def serve(config, root, staging, state, interval=21600, auto_prune=False):
                                              auto_prune, stop), interval)
 
 
-def serve_loop(cycle, interval):
+def serve_loop(cycle, interval, *, initial_delay=0):
     stop = threading.Event()
 
     def request_stop(signum, frame):
@@ -160,6 +160,9 @@ def serve_loop(cycle, interval):
     old_handlers = {sig: signal.signal(sig, request_stop)
                     for sig in (signal.SIGTERM, signal.SIGINT)}
     try:
+        if initial_delay:
+            emit("next_cycle", delay_seconds=initial_delay)
+            stop.wait(initial_delay)
         while not stop.is_set():
             try:
                 success = cycle(stop=stop)

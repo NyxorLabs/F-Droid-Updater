@@ -20,7 +20,7 @@ from updater.staging import sha256_file, stage
 from updater.migrated import update_preview, check_migrated
 from updater.cleanup import prune_migrated
 from updater.fresh import fresh_init
-from updater.install import fresh_install
+from updater.install import ensure_installed, fresh_install
 from updater.onboarding import connection_files
 
 
@@ -381,11 +381,16 @@ class SignedFlow(unittest.TestCase):
             install_config = root / "install-apps.yml"
             install_config.write_text(yaml.safe_dump({"apps": [vars(app)]}))
             install_args = (install_config, install_root, ip, iu, istage, istate, URL, "Install fixture")
-            installed = fresh_install(*install_args, client=client_for(4, new_apk))
+            installed = ensure_installed(*install_args, client=client_for(4, new_apk))
             self.assertEqual(installed["status"], "installed")
             self.assertNotEqual(installed["fingerprint"], fresh["fingerprint"])
             saved_key = sha256_file(install_root / "initialized/secrets/repo.keystore")
             saved_snapshot = (iu / "current").readlink()
+            restarted = ensure_installed(*install_args)
+            self.assertEqual(restarted["status"], "verified")
+            self.assertEqual(restarted["fingerprint"], installed["fingerprint"])
+            with self.assertRaises(RepositoryError):
+                ensure_installed(*install_args[:6], "https://different.example/fdroid/repo", "Install fixture")
             with self.assertRaises(RepositoryError):
                 fresh_install(*install_args, client=client_for(4, new_apk))
             self.assertEqual(saved_key, sha256_file(install_root / "initialized/secrets/repo.keystore"))

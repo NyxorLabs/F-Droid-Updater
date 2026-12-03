@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.1 (development)
+
+- Add a normal service entrypoint for fresh deployments: initialize once, verify existing data on restart and schedule release checks automatically.
+- Refuse to initialize over partial repository data or change an existing repository URL.
+- Add a two-container TrueNAS Custom App YAML example with independent persistent storage. Admin UI and candidate publication remain pending.
+
 ## 2.0.0 (2026-12-03)
 
 - Prepare the first stable version after RC.3.4; no changes to signing identity, repository format or update logic.

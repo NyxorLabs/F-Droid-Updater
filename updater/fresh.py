@@ -37,7 +37,7 @@ def fresh_init(root, url, name, apps, client=None, *, description=DEFAULT_DESCRI
         raise RepositoryError("Create a dedicated bootstrap directory first")
     root = root.resolve()
     with locked(root):
-        if any(p.name not in (".lock", "upstream", "repo-icon.png") for p in root.iterdir()):
+        if any(p.name not in (".lock", ".service.lock", "upstream", "repo-icon.png") for p in root.iterdir()):
             raise RepositoryError("Bootstrap directory is not empty; refusing to replace existing data")
         upstream = root / "upstream"
         if upstream.is_symlink() or (upstream.exists() and not upstream.is_dir()):
