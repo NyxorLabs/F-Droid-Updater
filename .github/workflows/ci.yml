@@ -63,7 +63,7 @@ jobs:
             --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
             fdroid-updater-integration python3 -m unittest discover -s integration -v
       - name: Build runtime
-        run: docker build --pull --label org.opencontainers.image.revision="$GITHUB_SHA" --tag fdroid-updater:ci .
+        run: docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" --label org.opencontainers.image.revision="$GITHUB_SHA" --tag fdroid-updater:ci .
       - name: Smoke test isolated runtime
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -86,7 +86,7 @@ jobs:
           cleanup() {
             "${dc[@]}" logs --tail=80 || true
             "${dc[@]}" down -v --remove-orphans || true
-            rm -rf "$work"
+            sudo rm -rf "$work"
           }
           trap cleanup EXIT
           "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 90
@@ -116,6 +116,21 @@ jobs:
           grep -q 'CI repository' "$work/restarted.html"
           grep -q 'Settings saved' "$work/restarted.html"
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/data/bootstrap/initialized").exists()'
+          "${dc[@]}" down -v
+          mkdir "$work/bulk"
+          sudo chown 10001:10001 "$work/bulk"
+          cat >> "$work/override.yml" <<YAML
+              volumes:
+                - type: bind
+                  source: $work/bulk
+                  target: /data/repository
+                  bind:
+                    create_host_path: false
+          YAML
+          "${dc[@]}" up -d --no-build --pull never --wait --wait-timeout 90
+          "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"b"*32); s.mkdir(parents=True); (s/"external.apk").write_bytes(b"external-storage"); (p/"current").symlink_to(s.relative_to(p))'
+          test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
+          test "$(curl -fsS "$base/fdroid/repo/external.apk")" = external-storage
       - name: Scan tested runtime image
         run: |
           bash scripts/scan-image.sh fdroid-updater:ci

@@ -7,7 +7,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state /bootstrap /config /data
+RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state /bootstrap /config /data /data/repository
 RUN install -d -o 10001 -g 10001 -m 0700 /migration-private \
     && install -d -o 10001 -g 10001 -m 0755 /migration-public
 WORKDIR /app
@@ -16,6 +16,15 @@ COPY LICENSES/ /usr/share/doc/fdroid-updater/LICENSES/
 COPY VERSION ./
 COPY updater/ updater/
 COPY web/ web/
+ARG SOURCE_REVISION
+RUN version="$(cat VERSION)" \
+    && printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$' \
+    && sed -i "s|F-Droid-Updater/releases/tag/v2.0.0|F-Droid-Updater/releases/tag/v$version|" web/index.html \
+    && if [ -n "$SOURCE_REVISION" ]; then \
+         printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[0-9a-f]{40}$' \
+         && sed -i "s|https://github.com/NyxorLabs/F-Droid-Updater\" data-i18n=\"source\"|https://github.com/NyxorLabs/F-Droid-Updater/tree/$SOURCE_REVISION\" data-i18n=\"source\"|" web/index.html \
+         && grep -Fq "F-Droid-Updater/tree/$SOURCE_REVISION" web/index.html; \
+       fi
 USER 10001:10001
 
 FROM base AS test

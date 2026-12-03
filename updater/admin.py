@@ -1,6 +1,6 @@
 """Small authenticated management interface for a fresh deployment.
 
-The public Nginx service forwards /admin/ to this private WSGI service.
+The unified WSGI server mounts the management interface at /admin/.
 No signing material, APK paths, or credentials are returned by the UI.
 """
 import base64
