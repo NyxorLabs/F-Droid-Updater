@@ -1,7 +1,5 @@
 name: Retry 16 Debian source exceptions (no publication)
 on:
-  push:
-    branches: ['release/stable-source-review']
   workflow_dispatch:
 permissions:
   contents: read
