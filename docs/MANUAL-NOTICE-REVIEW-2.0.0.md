@@ -19,3 +19,7 @@ Official references:
 - https://gitlab.com/kornelski/http-serde/-/tree/c2403fb3d64bc0db31a05ca5d340ff82686163b1
 
 This review documents concrete findings without clearing unresolved rights or license obligations.
+
+## Same-version Debian notice discovered
+
+The copyright record of rust-http-serde 2.1.1-1 in Debian Sources identifies Kornel (2020–2024) and Apache-2.0 or MIT. Its cargo checksum and recorded VCS revision both match the audited crate. This is an independently identifiable downstream notice, not an original upstream LICENSE file. The targeted supplement preserves this record and the license texts alongside official image build definitions and exact platform-layer checks. See [RELEASE-PROVENANCE-SUPPLEMENT.md](RELEASE-PROVENANCE-SUPPLEMENT.md). The other file-level questions remain open.
