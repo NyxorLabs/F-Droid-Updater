@@ -1,7 +1,5 @@
 name: Preserve notice exceptions for manual review
 on:
-  push:
-    branches: ['release/source-review']
   workflow_dispatch:
 permissions:
   contents: read

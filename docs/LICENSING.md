@@ -76,3 +76,7 @@ Run 46939748615 successfully consolidated the reports, restored the exact candid
 ## Remaining notice exceptions
 
 See [NOTICE-REVIEW.md](NOTICE-REVIEW.md) for the four missing named notice archives and observed installed-package boundaries. Run 46941562816 collected 246 unique notice texts; 131 of 135 archives had named notice candidates. The follow-up retains the four exact source archives for header inspection and manual review instead of repeating all downloads. This is not a completed corresponding-source offer.
+
+## Source distribution draft
+
+Run 47016789232 preserved the four notice-gap archives and found 126 files with possible notice lines across 228 regular files. This is not a closure of the notice gaps. See [SOURCE-DISTRIBUTION.md](SOURCE-DISTRIBUTION.md) for the concrete release-asset plan. The new workflow prepares a portable source asset draft from the reviewed candidate materials without publication. Prior exception collection is manual-only.
