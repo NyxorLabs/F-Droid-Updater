@@ -53,3 +53,7 @@ No new broad audit is required merely to repeat these results. The owner must de
 ## Source recovery helper
 
 The reviewed-source retrieval helper now supports selective recovery from the exact consolidated archive, including 311 retained files verified locally offline. It is not a public source mirror. Before approving GHCR distribution, select durable fallback storage and record the actual unresolved source and rights decisions. The old RC release remains in operation and the tested stable binary archive is preserved privately. No binary push or new automated source audit has been initiated.
+
+## Selected storage model
+
+The maintainer chose TrueNAS /mnt/Source for private fallback storage; the release materials and exact stable images were verified after copying. The full mirror was started and then stopped. Full offline mirroring is not required as a blanket release condition: retain existing verified copies and selected fallback inputs, and use exact external official sources where applicable licenses permit. No automatic mirror resume is authorized. This resolves the storage location choice, not public source access, remaining provenance and notice questions, APK redistribution rights or approval of binary publication. No new audit, CI run or image publication is requested by this storage decision.

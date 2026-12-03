@@ -58,3 +58,7 @@ decision. Only then plan the production backup, migration integrity check
 and upgrade using the verified digests.
 
 This document is a procedure, not authorization to distribute.
+
+## Confirmed backup and revised retention policy
+
+The exact tested image archive and review attachments have been preserved and verified on TrueNAS at /mnt/Source/F-Droid-Updater/2.0.0, in addition to the local image archive. The optional bulk mirror has been stopped by the maintainer. Keep existing copies, but do not require a complete local dependency mirror or resume bulk downloads. See SOURCE-ACCESS-2.0.0.md for the selective retention policy. The release remains unpublished pending the actual source/notice and rights requirements.
