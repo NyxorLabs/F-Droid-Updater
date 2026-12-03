@@ -12,7 +12,7 @@ import re
 import tarfile
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 REV = "71d28f7459d967338d031c47e01bea6c703181a1"
@@ -26,7 +26,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def parse_dsc(raw, package, version):
+def parse_dsc(raw, package, version, *, algorithm='Sha256'):
     lines = raw.decode("utf-8").splitlines()
     if lines and lines[0] == "-----BEGIN PGP SIGNED MESSAGE-----":
         require("" in lines, "Invalid cleartext signature framing")
@@ -50,16 +50,17 @@ def parse_dsc(raw, package, version):
     require(fields.get("Source") == package and fields.get("Version") == version,
             "Source or version mismatch in dsc")
     entries = {}
-    for line in fields.get("Checksums-Sha256", "").splitlines():
+    pattern = {"Sha256": SHA256, "Sha1": SHA1}[algorithm]
+    for line in fields.get("Checksums-" + algorithm, "").splitlines():
         if not line.strip():
             continue
         parts = line.split()
-        require(len(parts) == 3, "Invalid SHA256 record")
+        require(len(parts) == 3, "Invalid checksum record")
         digest, size, name = parts
-        require(SHA256.fullmatch(digest) and size.isdecimal() and NAME.fullmatch(name)
+        require(pattern.fullmatch(digest) and size.isdecimal() and NAME.fullmatch(name)
                 and name not in entries and int(size) > 0, "Invalid checksum identity")
         entries[name] = (digest, int(size))
-    require(entries, "No SHA256 source file records")
+    require(entries, "No source file checksum records")
     return entries
 
 
@@ -81,13 +82,16 @@ def load_packages(root):
     return rows
 
 
-def download(identity, deadline, budget, *, expected_size=None, expected_sha256=None, retain=False):
+def download_once(identity, deadline, budget, *, expected_size=None, expected_sha256=None, retain=False, name=None):
     require(SHA1.fullmatch(identity), "Invalid Snapshot file identity")
     require(time.monotonic() < deadline and budget[0] > 0, "Review budget exhausted")
     time.sleep(0.75)
     url = "https://snapshot.debian.org/file/" + identity
+    if name:
+        require(NAME.fullmatch(name), "Invalid source name")
+        url += "/" + quote(name, safe="")
     req = Request(url, headers={"User-Agent": "NyxorLabs/F-Droid-Updater/source-review",
-                               "Accept-Encoding": "identity"})
+                               "Accept-Encoding": "identity", "Cache-Control": "no-cache"})
     sha1, sha256 = hashlib.sha1(), hashlib.sha256()
     size = 0
     data = bytearray() if retain else None
@@ -109,10 +113,44 @@ def download(identity, deadline, budget, *, expected_size=None, expected_sha256=
             sha256.update(chunk)
             if retain:
                 data.extend(chunk)
-    require(size > 0 and sha1.hexdigest() == identity, "Snapshot SHA1 mismatch")
+    require(size > 0 and sha1.hexdigest() == identity,
+            f"Snapshot SHA1 mismatch: {identity}, received {sha1.hexdigest()}, bytes={size}")
     require(expected_size is None or size == expected_size, "Source file size mismatch")
     require(expected_sha256 is None or sha256.hexdigest() == expected_sha256, "DSC SHA256 mismatch")
     return {"sha1": identity, "sha256": sha256.hexdigest(), "bytes": size, "url": url}, bytes(data) if retain else None
+
+
+def download(identity, deadline, budget, *, name=None, **kwargs):
+    errors = []
+    for attempt in range(3):
+        try:
+            return download_once(identity, deadline, budget, name=name if attempt != 1 else None, **kwargs)
+        except (OSError, ValueError) as exc:
+            if isinstance(exc, HTTPError) and exc.code == 429:
+                raise
+            errors.append(str(exc))
+            print(f"Retry {attempt+1}/3 {name or identity}: {exc}", flush=True)
+            if time.monotonic() >= deadline or budget[0] <= 0:
+                break
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+    raise ValueError("; ".join(errors))
+
+
+def match_dsc_files(raw, package, version, snapshot):
+    expected = parse_dsc(raw, package, version)
+    sha1s = parse_dsc(raw, package, version, algorithm="Sha1")
+    require(expected.keys() == sha1s.keys(), "DSC SHA1 and SHA256 lists differ")
+    by_identity = {digest: name for name, digest in snapshot.items()}
+    require(len(by_identity) == len(snapshot), "Duplicate snapshot file identity")
+    rows = []
+    for name, (digest, size) in sorted(expected.items()):
+        identity, other_size = sha1s[name]
+        require(size == other_size and identity in by_identity, "DSC identity absent from Snapshot or size mismatch")
+        rows.append((name, identity, digest, size, by_identity[identity]))
+    require(len({r[1] for r in rows}) == len(rows), "Duplicate DSC file identity")
+    extras = [(name, digest) for name, digest in snapshot.items() if digest not in {r[1] for r in rows}]
+    return rows, extras
 
 
 def verify_package(p, out, deadline, budget, cache):
@@ -122,20 +160,21 @@ def verify_package(p, out, deadline, budget, cache):
                 and f["name"] not in files, "Invalid Snapshot file record")
         files[f["name"]] = f["sha1"]
     dsc, = [name for name in files if name.endswith(".dsc")]
-    record, raw = download(files[dsc], deadline, budget, retain=True)
+    record, raw = download(files[dsc], deadline, budget, retain=True, name=dsc)
     (out / "dsc" / (files[dsc] + ".dsc")).write_bytes(raw)
-    expected = parse_dsc(raw, p["package"], p["version"])
-    require(set(expected) == set(files) - {dsc}, "Snapshot and DSC file lists differ")
+    expected, extras = match_dsc_files(raw, p["package"], p["version"], {n:h for n,h in files.items() if n != dsc})
     results = [dict(record, name=dsc, status="dsc_snapshot_sha1_verified")]
-    for name, (digest, size) in sorted(expected.items()):
-        identity = files[name]
+    for name, identity, digest, size, snapshot_name in expected:
         if identity in cache:
             record = cache[identity]
             require(record["sha256"] == digest and record["bytes"] == size, "Conflicting DSC metadata")
         else:
-            record, _ = download(identity, deadline, budget, expected_size=size, expected_sha256=digest)
+            record, _ = download(identity, deadline, budget, expected_size=size, expected_sha256=digest, name=snapshot_name)
             cache[identity] = record
-        results.append(dict(record, name=name, status="full_sha256_verified"))
+        results.append(dict(record, name=name, snapshot_name=snapshot_name, status="full_sha256_verified"))
+    for name, identity in extras:
+        record, _ = download(identity, deadline, budget, name=name)
+        results.append(dict(record, name=name, status="snapshot_extra_sha1_verified"))
     return results
 
 

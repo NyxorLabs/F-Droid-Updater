@@ -1,0 +1,54 @@
+name: Retry 16 Debian source exceptions (no publication)
+on:
+  push:
+    branches: ['release/stable-source-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests-license -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47115435554
+          name: stable-source-materials-543642f2b933fbdf8401c48af5a68333bd07cb39
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47117523479
+          name: debian-full-review-summary-df57b306478183e3bab1b4496efb0c28df1af5b6
+          path: summary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47117523479
+          pattern: debian-full-review-df57b306478183e3bab1b4496efb0c28df1af5b6-[0-3]
+          path: shards
+      - name: Validate source draft
+        run: |
+          set -euo pipefail
+          (cd prior && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' abdc34cc5b5c845993b927ba69fc4f597b2d34483774e923a4409ab18bbcff7d prior/source-materials-2.0.0-draft.tar.gz | sha256sum -c
+          tar -xzf prior/source-materials-2.0.0-draft.tar.gz
+          (cd materials && sha256sum -c SHA256SUMS)
+      - name: Retry failed packages only
+        run: |
+          python3 -u scripts/retry-debian-review.py materials summary/report.json shards result
+          (cd result && find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debian-retry-${{ github.sha }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 30
+      - run: jq -e '.all_file_hashes_verified == true and .publication_approved == false' result/report.json
