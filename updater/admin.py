@@ -97,6 +97,10 @@ class Admin:
             "Settings saved. Add GitHub sources in the next development version." if current else
             "Not configured. Save repository settings to get started.")
         disabled = " disabled" if self.identity_exists() else ""
+        source = "https://github.com/NyxorLabs/F-Droid-Updater"
+        revision = os.environ.get("FDROID_SOURCE_REVISION", "")
+        if re.fullmatch(r"[0-9a-f]{40}", revision):
+            source += "/tree/" + revision
         return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>F-Droid Updater · Administration</title>
@@ -119,7 +123,8 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 <label for="name">Name</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
 <label for="description">Description</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">Update interval (seconds)</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
-<button type="submit">Save settings</button></fieldset></form></section></main></html>"""
+<button type="submit">Save settings</button></fieldset></form></section>
+<footer><p><a href="{source}">Source code (GPL-3.0-only)</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">Release source materials and licenses</a></p></footer></main></html>"""
 
     def identity_exists(self):
         path = self.bootstrap / "initialized"

@@ -8,7 +8,10 @@ The updater imports fdroidserver, licensed under AGPL-3.0-or-later. GPLv3 and AG
 
 [Stable 2.0.0](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0) includes the exact tested source revision, both image digests, and a single [source and notice archive](https://github.com/NyxorLabs/F-Droid-Updater/releases/download/v2.0.0/third-party-sources-2.0.0.tar.gz). The archive contains source-access directions, exact dependency references, selected source downloads and applicable notices. The one-time review files and scripts are retained in Git history, not in the active development tree. The published materials are not a legal certification. Earlier RC distributions retain their own obligations.
 
-## Future releases
+## Development and future releases
+
+Check licensing when introducing a dependency, prefer GPL-compatible open-source components, and update the existing THIRD_PARTY_NOTICES.md in the same change. Keep the package copyright files in the image. The single-container 2.1 architecture replaces Nginx/Alpine with Debian's python3-waitress (ZPL-2.1, GPL-compatible; bundled wasyncore has its own permissive notice). No change to the project license is needed. CI checks the installed Waitress notice and prints the actual binary/source package versions; future publication should derive the version-specific source materials from the tested image, not from a historical audit. This inventory is not itself a corresponding-source distribution.
+
 
 - Keep the project license and third-party notices with the distributed code and images.
 - Provide the required exact corresponding source, patches and build/install scripts for the actual distributed versions. Use official source locations only where the relevant license permits equivalent access, and maintain availability for the required period. GPLv2/LGPL variants have their own source-delivery conditions.

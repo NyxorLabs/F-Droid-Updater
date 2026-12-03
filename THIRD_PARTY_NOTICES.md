@@ -1,8 +1,10 @@
 # Third-party notices
 
-Copyright (c) 2026 F-Droid Updater contributors. The project's own code is GPL-3.0-only; this is not a blanket license for every component of either container image or for mirrored APKs.
+Copyright (c) 2026 F-Droid Updater contributors. The project's own code is GPL-3.0-only; this is not a blanket license for every component of the container image or for mirrored APKs.
 
-## Principal dependencies
+## Principal dependencies (2.1, single-container architecture)
+
+For the previously distributed two-image 2.0.0 release, see its version-specific notices and materials. Nginx and Alpine are no longer part of the current application image.
 
 | Component | Upstream license (principal code) | Use / source |
 | --- | --- | --- |
@@ -14,8 +16,8 @@ Copyright (c) 2026 F-Droid Updater contributors. The project's own code is GPL-3
 | Android apksig/apksigner and aapt | principally Apache-2.0; component-specific notices apply | External tools; https://source.android.com/docs/setup/about/faqs ; https://packages.debian.org/trixie/apksigner |
 | OpenJDK | principally GPL-2.0 with Classpath exception, component-specific notices apply | External Java tools; https://openjdk.org/ |
 | GnuPG | principally GPL-3.0-or-later; component-specific notices apply | External signature verification tool; https://gnupg.org/ |
-| Nginx | BSD-2-Clause | Separate web server; https://nginx.org/ |
-| Debian and Alpine packages, base-image layers | Multiple licenses | https://www.debian.org/ ; https://alpinelinux.org/ |
+| Waitress | ZPL-2.1; bundled wasyncore under Python-Rushing | WSGI server; https://github.com/Pylons/waitress ; https://packages.debian.org/trixie/python3-waitress ; full Debian copyright and license in `/usr/share/doc/python3-waitress/copyright` |
+| Debian packages and base-image layers | Multiple licenses | https://www.debian.org/ |
 
 These are principal upstream licensing families, not a complete package-level bill of materials. Exact versions, Debian patches, bundled code and applicable notices must be checked against the actual image. Preserve package copyright files and notices. GPL and AGPL texts are included in LICENSE and LICENSES/AGPL-3.0-only.txt. All original third-party copyright and license terms remain in effect. The OCI license label describes project-owned code, not every installed package.
 

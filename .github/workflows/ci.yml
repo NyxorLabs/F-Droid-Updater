@@ -131,6 +131,16 @@ jobs:
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"b"*32); s.mkdir(parents=True); (s/"external.apk").write_bytes(b"external-storage"); (p/"current").symlink_to(s.relative_to(p))'
           sudo test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
           test "$(curl -fsS "$base/fdroid/repo/external.apk")" = external-storage
+      - name: Check distributed license notices
+        run: |
+          docker run --rm --network none --entrypoint sh fdroid-updater:ci -ec '
+            test -s /usr/share/doc/fdroid-updater/LICENSE
+            test -s /usr/share/doc/fdroid-updater/LICENSES/AGPL-3.0-only.txt
+            test -s /usr/share/doc/fdroid-updater/THIRD_PARTY_NOTICES.md
+            test -s /usr/share/doc/python3-waitress/copyright
+            grep -q ZPL-2.1 /usr/share/doc/python3-waitress/copyright
+            dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${source:Package}\t\${source:Version}\n"
+          '
       - name: Scan tested runtime image
         run: |
           bash scripts/scan-image.sh fdroid-updater:ci

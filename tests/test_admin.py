@@ -46,6 +46,7 @@ class AdminTests(unittest.TestCase):
         code, headers, body = self.request()
         self.assertEqual(code, "200")
         self.assertIn("Not configured", body)
+        self.assertIn("Source code (GPL-3.0-only)", body)
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertFalse((self.bootstrap / "initialized").exists())
         self.assertFalse(self.app.path.exists())

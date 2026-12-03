@@ -17,6 +17,7 @@ COPY VERSION ./
 COPY updater/ updater/
 COPY web/ web/
 ARG SOURCE_REVISION
+ENV FDROID_SOURCE_REVISION=${SOURCE_REVISION}
 RUN version="$(cat VERSION)" \
     && printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)+)?$' \
     && sed -i "s|F-Droid-Updater/releases/tag/v2.0.0|F-Droid-Updater/releases/tag/v$version|" web/index.html \
