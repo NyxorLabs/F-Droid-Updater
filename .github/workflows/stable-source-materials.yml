@@ -1,0 +1,71 @@
+name: Bind stable source materials and review base layers
+on:
+  push:
+    branches: ['release/stable-source-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47112717242
+          name: stable-evidence-71d28f7459d967338d031c47e01bea6c703181a1
+          path: stable
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47025246762
+          name: source-asset-draft-c8e7c50eb297794d511aad11ffe5a17413f83fe8
+          path: previous
+      - name: Verify original evidence
+        run: |
+          set -euo pipefail
+          (cd stable && sha256sum -c SHA256SUMS)
+          (cd stable/runtime && sha256sum -c SHA256SUMS)
+          (cd previous && sha256sum -c SHA256SUMS)
+          test "$(cat stable/source-commit.txt)" = 71d28f7459d967338d031c47e01bea6c703181a1
+      - name: Review additional base package versions
+        run: |
+          set -euo pipefail
+          python3 -u scripts/stable-base-review.py stable extra
+          python3 -u scripts/check-alpine-sources.py extra/inventory.json extra/alpine-source-lookup.json --budget-seconds 180
+          python3 -u scripts/verify-alpine-distfiles.py extra extra/alpine-inputs.json --budget-seconds 600
+      - name: Collect original base image notice archives
+        run: |
+          set -euo pipefail
+          mapfile -t bases < stable/base-images.txt
+          [[ "${bases[0]}" =~ ^(docker.io/library/)?debian@sha256:[a-f0-9]{64}$ ]]
+          [[ "${bases[1]}" =~ ^(docker.io/library/)?nginx@sha256:[a-f0-9]{64}$ ]]
+          for role in debian nginx; do
+            if [ "$role" = debian ]; then base="${bases[0]}"; else base="${bases[1]}"; fi
+            docker pull "$base"
+            docker image inspect "$base" --format '{{json .RootFS.Layers}}' \
+              | jq -e --slurpfile previous "stable/$role-base.json" '. == $previous[0][0].RootFS.Layers'
+          done
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --entrypoint tar "${bases[0]}" -czf - -C /usr/share doc common-licenses > extra/debian-base-notices.tar.gz
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --entrypoint sh "${bases[1]}" -c 'set --; for d in /usr/share/doc /usr/share/licenses; do if [ -d "$d" ]; then set -- "$@" "${d#/}"; fi; done; if [ "$#" -gt 0 ]; then tar -czf - -C / "$@"; else tar -czf - -T /dev/null; fi' > extra/alpine-base-notices.tar.gz
+      - name: Bind source materials to saved stable candidate
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare-stable-materials.py stable previous extra materials
+          (cd materials && sha256sum -c SHA256SUMS)
+          mkdir assets
+          tar -czf assets/source-materials-2.0.0-draft.tar.gz materials
+          (cd assets && sha256sum source-materials-2.0.0-draft.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-source-materials-${{ github.sha }}
+          path: assets/
+          if-no-files-found: error
+          retention-days: 30
