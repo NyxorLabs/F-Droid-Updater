@@ -64,6 +64,7 @@ class Admin:
         self.github = github or GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
         self.discovery = {}
         self.discovery_lock = threading.Lock()
+        self.worker = None
         self.expected = hashlib.sha256((username + ":" + password).encode()).digest()
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -143,7 +144,7 @@ class Admin:
                           '<label>GitHub URL<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
                           '<button type="submit">Find APKs</button></form>'
                           '<details><summary>Advanced: manual source</summary>' + form() + '</details>')
-        output.append("<p class=\"note\">Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import and scheduled updates are pending.</p></section>")
+        output.append("<p class=\"note\">Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import in the browser is pending.</p></section>")
         return "".join(output)
 
     def page(self, current, message="", apps=None, wizard=""):
@@ -151,10 +152,11 @@ class Admin:
         if apps is None:
             apps = self.sources.read()
         e = lambda k: escape(str(values[k]), quote=True)
-        status = "Repository data exists; initialization is locked." if self.identity_exists() else (
+        status = "Repository configuration is locked while automatic updates are enabled." if self.identity_exists() else (
             "Settings saved. Configure GitHub sources below." if current else
             "Not configured. Save repository settings to get started.")
         disabled = " disabled" if self.identity_exists() else ""
+        controls = self.update_panel()
         source = "https://github.com/NyxorLabs/F-Droid-Updater"
         revision = os.environ.get("FDROID_SOURCE_REVISION", "")
         if re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -172,7 +174,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 .note{{opacity:.85}}a{{color:inherit}}
 </style><main><header><h1>F-Droid Updater</h1><a href="/">Public repository</a></header>
 <p>Administration / Управление</p><section><h2>Repository status</h2><p>{escape(status)}</p>
-<p class="note">GitHub release APKs can be inspected and saved. Scheduled downloads in managed mode are not enabled yet.</p></section>
+{controls}</section>
 <section><h2>Repository settings</h2><p role="status">{escape(message)}</p>
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">
@@ -241,15 +243,33 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         finally:
             self.discovery_lock.release()
 
+    def update_panel(self):
+        if self.worker is None:
+            return ""
+        active = self.worker.enabled()
+        report = self.worker.status()
+        status = escape(str(report.get("status", "waiting" if active else "not started")))
+        message = escape(str(report.get("error", "")))
+        publication = escape(str(report.get("publication", "not attempted")))
+        items = "".join(f'<li>{escape(name)}: {escape(str(value.get("status", "")))} '
+                        f'{escape(str(value.get("error", "")))}</li>'
+                        for name, value in report.get("applications", {}).items())
+        label = "Check updates now" if active else "Start automatic updates"
+        return (f'<p>Update status: {status} · Publication: {publication}</p><p>{message}</p>'
+                f'<ul>{items}</ul><form method="post" action="/admin/update">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<button type="submit">{label}</button></form>'
+                '<p class="note">Refresh this page to see current progress.</p>')
+
     def identity_exists(self):
         path = self.bootstrap / "initialized"
-        return path.exists() or path.is_symlink()
+        return path.exists() or path.is_symlink() or bool(self.worker and self.worker.enabled())
 
     def __call__(self, environ, start):
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/discover", "/admin/discover/add"):
+        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/discover", "/admin/discover/add", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -295,7 +315,8 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             expected = (set(FIELDS) if path == "/admin/settings" else
                         set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else
                         {"repository"} if path == "/admin/discover" else
-                        {"ticket", "asset", "keep_versions"} if path == "/admin/discover/add" else {"id"})
+                        {"ticket", "asset", "keep_versions"} if path == "/admin/discover/add" else
+                        set() if path == "/admin/update" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
                 raise ValueError()
             if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
@@ -312,6 +333,16 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                 apps = self.sources.read()
             except (ValueError, OSError, RepositoryError):
                 return self.respond(start, "503 Service Unavailable", "Invalid persisted settings")
+            if path == "/admin/update":
+                if self.worker is None:
+                    return self.respond(start, "503 Service Unavailable", "Update worker unavailable")
+                try:
+                    self.worker.request()
+                except (ValueError, RepositoryError) as exc:
+                    return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
+                except OSError:
+                    return self.respond(start, "503 Service Unavailable", "Cannot start update worker")
+                return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
             if self.identity_exists():
                 return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized.", apps))
             try:

@@ -24,6 +24,8 @@ from updater.fresh import fresh_init
 from updater.install import ensure_installed, fresh_install
 from updater.onboarding import connection_files
 from updater.discover import inspect_selected
+from updater.managed import run_cycle as managed_cycle
+from updater.webapp import layout
 from updater.selection import select_asset
 
 
@@ -408,6 +410,29 @@ class SignedFlow(unittest.TestCase):
                 check_migrated(fresh_legacy, fresh_secrets, fp, fu, [app])
             with self.assertRaises(RepositoryError):
                 update_preview(fresh_legacy, fresh_secrets, fp, fu, fs, [app], client_for(4, new_apk))
+
+            # Managed single-container mode: real APKs, separate bulk storage.
+            managed_data, managed_bulk = root / "managed-data", root / "managed-bulk"
+            managed_data.mkdir()
+            managed_bulk.mkdir()
+            paths = layout(managed_data, managed_bulk)
+            config = {"url": URL, "name": "Managed fixture", "description": "Managed test", "interval": 300}
+            self.assertTrue(managed_cycle(paths, config, [app], client_for(3, originals[3])))
+            managed_key = paths["bootstrap"] / "initialized/secrets/repo.keystore"
+            key_hash = sha256_file(managed_key)
+            managed_pointer = paths["public"] / "current"
+            old_snapshot = managed_pointer.readlink()
+            self.assertTrue(managed_cycle(paths, config, [app], client_for(4, new_apk)))
+            self.assertNotEqual(managed_pointer.readlink(), old_snapshot)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            self.assertEqual(sha256_file(managed_pointer / f"{PACKAGE}_4.apk"), sha256_file(new_apk))
+            saved = managed_pointer.readlink()
+            self.assertTrue(managed_cycle(paths, config, [app], client_for(4, new_apk)))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertFalse(managed_cycle(paths, config, [app], client_for(1, originals[1])))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertFalse(list(managed_data.rglob("*.apk")))
+            self.assertTrue(list(managed_bulk.rglob("*.apk")))
 
             # Single-command installation creates a distinct identity and signed floor.
             install_root = root / "install-root"

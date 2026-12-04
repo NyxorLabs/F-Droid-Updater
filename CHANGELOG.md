@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.7 (development)
+
+- Connect the browser-configured sources to a serial automatic update worker, with explicit first activation, persistent scheduling, manual update requests and a status panel.
+- Create a persistent private signing identity and publish verified signed snapshots atomically. Keep all APKs and temporary copies on the repository volume.
+- Preserve the last publication on errors and reject unknown downgrades and changed signing certificates. Existing source edits and multiple variants of one package are pending, as is snapshot garbage collection.
+
 ## 2.1.0-alpha.6 (development)
 
 - Discover GitHub stable release APKs in the admin UI and select them without entering package IDs or signer fingerprints. Inspect selected APKs and pin the verified first-use Android certificate; derive conservative filename filters.
