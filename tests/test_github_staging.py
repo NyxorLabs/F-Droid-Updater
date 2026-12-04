@@ -1,3 +1,4 @@
+from dataclasses import replace
 import hashlib
 import io
 import json
@@ -68,6 +69,19 @@ class GitHubTests(unittest.TestCase):
         github.transfer(selected, chunks.append)
         self.assertEqual(b"".join(chunks), DATA)
         self.assertIsNone(downloads.requests[0].get_header("Authorization"))
+
+    def test_latest_variants_uses_one_release_and_distinct_assets(self):
+        app = replace(APP, asset_pattern=r"app-[0-9.]+-arm64\.apk",
+                      extra_patterns=(r"app-[0-9.]+-x86\.apk",))
+        payload = {"draft": False, "prerelease": False, "tag_name": "v1.0", "assets": [
+            {"id": 17, "name": "app-1.0-arm64.apk", "size": len(DATA), "state": "uploaded"},
+            {"id": 18, "name": "app-1.0-x86.apk", "size": len(DATA), "state": "uploaded"}]}
+        api = Opener(Response(json.dumps(payload).encode()))
+        self.assertEqual([a.id for a in client(api).latest_variants(app)], [17, 18])
+        self.assertEqual(len(api.requests), 1)
+        overlap = replace(app, extra_patterns=(r"app-1\.0-arm64\.apk",))
+        with self.assertRaisesRegex(TransferError, "same release asset"):
+            client(Opener(Response(json.dumps(payload).encode()))).latest_variants(overlap)
 
     def test_missing_digest(self):
         self.assertIsNone(client(Opener(release(digest=None))).latest(APP).digest)

@@ -456,6 +456,19 @@ class SignedFlow(unittest.TestCase):
                     pair.append((asset, path))
                 return VariantClient(pair)
 
+            picker = variants((4, new_apk), (2, originals[2]))
+            selected_assets = picker.latest_variants(variant_app)
+            discovered, = inspect_selected(picker, selected_assets,
+                {asset.id for asset in selected_assets}, paths["work"], 3)
+            self.assertEqual(discovered.id, PACKAGE)
+            self.assertEqual(discovered.signer_sha256, signer)
+            self.assertEqual(len(discovered.patterns), 2)
+            self.assertEqual(discovered.keep_versions, 3)
+            duplicate_picker = variants((4, new_apk), (4, new_apk))
+            duplicate_assets = duplicate_picker.latest_variants(variant_app)
+            with self.assertRaises(ValueError):
+                inspect_selected(duplicate_picker, duplicate_assets,
+                    {asset.id for asset in duplicate_assets}, paths["work"], 3)
             self.assertTrue(managed_cycle(paths, config, [variant_app],
                 variants((4, new_apk), (2, originals[2]))))
             self.assertEqual({p.name for p in managed_pointer.glob("*.apk")},
