@@ -10,8 +10,8 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | ADMIN-002 | Live source management, pause/resume and editable repository settings | alpha.8 CI passed |
 | UPDATE-002 | Multiple APK variants per Android package with distinct versionCodes and independent history | alpha.9 CI passed |
 | ADMIN-SEC-001 | Optional isolated administration listener | alpha.10 CI passed |
-| UPDATE-003 | Remove published applications and prune obsolete snapshots | alpha.11 CI pending |
-| RELEASE-001 | Automated versioned image publication and corresponding license/source materials | Planned |
+| UPDATE-003 | Remove published applications and prune obsolete snapshots | alpha.11 CI passed |
+| RELEASE-001 | Automated versioned image publication and corresponding license/source materials | alpha.12 CI and publication pending |
 | INSTALL-001 | TrueNAS Custom App acceptance | Planned |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 

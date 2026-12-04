@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_candidate:
+        description: Publish a tested prerelease version (never latest)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,12 +20,35 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Determine prerelease publication
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL: ${{ inputs.publish_candidate }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [[ "$GITHUB_REPOSITORY" = NyxorLabs/F-Droid-Updater && "$GITHUB_REF" = refs/heads/main &&
+                "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+(\.[0-9]+)*$ ]]; then
+            if [[ "$GITHUB_EVENT_NAME" = push ]]; then
+              previous=$(git show "$BEFORE:VERSION" 2>/dev/null || true)
+              if [[ "$previous" != "$version" ]]; then publish=true; fi
+            elif [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$MANUAL" = true ]]; then
+              publish=true
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Scan reachable Git history for secrets
         run: |
           set -euo pipefail
@@ -214,3 +242,107 @@ jobs:
       - name: Scan tested runtime image
         run: |
           bash scripts/scan-image.sh fdroid-updater:ci
+      - name: Export exact tested candidate
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p candidate
+          image="ghcr.io/nyxorlabs/f-droid-updater:$(cat VERSION)"
+          docker tag fdroid-updater:ci "$image"
+          docker image inspect "$image" --format '{{.Id}}' > candidate/image-id.txt
+          docker save "$image" | gzip -1 > candidate/image.tar.gz
+          (cd candidate && sha256sum image.tar.gz > image.tar.gz.sha256)
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: tested-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true' && github.repository == 'NyxorLabs/F-Droid-Updater' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: fdroid-versioned-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-candidate
+          path: candidate
+      - name: Load and verify tested image
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum --check image.tar.gz.sha256)
+          docker load --input candidate/image.tar.gz
+          image="ghcr.io/nyxorlabs/f-droid-updater:$(cat VERSION)"
+          test "$(docker image inspect "$image" --format '{{.Id}}')" = "$(cat candidate/image-id.txt)"
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$(cat VERSION)"
+      - name: Publish exact corresponding source materials before the image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          tag="v$version"
+          image="ghcr.io/nyxorlabs/f-droid-updater:$version"
+          identity=$(cat candidate/image-id.txt)
+          if gh release view "$tag" --json body,isDraft,assets,tagName > candidate/existing-release.json 2>/dev/null; then
+            # A failed registry push can be retried against the same tested candidate.
+            jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" \
+              '.isDraft == false and .tagName == $tag and (.body | contains($sha) and contains($id)) and
+               ([.assets[] | select(.name | startswith("debian-sources-"))] | length > 0) and
+               ([.assets[] | select(.name == "project-source-materials.tar.gz")] | length == 1)' \
+              candidate/existing-release.json >/dev/null
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+            exit 0
+          fi
+          mkdir -p source-materials
+          docker run --rm --user 0:0 --entrypoint python3 \
+            -v "$PWD/scripts/release-sources.py:/collect.py:ro" \
+            -v "$PWD/source-materials:/out" "$image" /collect.py /out
+          sudo chown -R "$(id -u):$(id -g)" source-materials
+          # Include exact build scripts and source tree plus installed copyright files.
+          mkdir -p source-materials/project
+          git archive "$GITHUB_SHA" | tar -xf - -C source-materials/project
+          docker run --rm --network none --entrypoint tar "$image" \
+            -c -C /usr/share doc > source-materials/installed-notices.tar
+          cp candidate/image-id.txt source-materials/
+          printf '%s\n' "$GITHUB_SHA" > source-materials/source-revision.txt
+          tar -czf source-materials/project-source-materials.tar.gz -C source-materials \
+            project installed-notices.tar installed-packages.tsv image-id.txt source-revision.txt
+          printf 'Development prerelease %s\n\nTested source revision: %s\nTested image ID: %s\n\nContainer: %s\n\nExact Debian source packages are in the numbered archives. Project sources, build scripts, installed notices and package inventory are in project-source-materials.tar.gz. This candidate is for testing; latest is unchanged.\n' \
+            "$version" "$GITHUB_SHA" "$identity" "$image" > candidate/release-notes.md
+          gh release create "$tag" source-materials/debian-sources-*.tar \
+            source-materials/project-source-materials.tar.gz --target "$GITHUB_SHA" \
+            --title "F-Droid Updater $version" --notes-file candidate/release-notes.md --prerelease
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+      - name: Publish tested image without replacing existing tags
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/nyxorlabs/f-droid-updater:$(cat VERSION)"
+          python3 scripts/registry_retry.py login
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          python3 scripts/registry_retry.py publish "$image" "$(cat candidate/image-id.txt)"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' | tee candidate/published-digests.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publication-receipt
+          path: |
+            candidate/image-id.txt
+            candidate/published-digests.json
+          if-no-files-found: error
+          retention-days: 14

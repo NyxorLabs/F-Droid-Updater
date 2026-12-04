@@ -91,3 +91,7 @@ Set a unique admin password in the base configuration first. The overlay binds h
 ### Development: removal and cleanup (alpha.11)
 
 Remove from repository requires confirmation and excludes all variants on the next successful signed publication. Removed sources remain as small configuration records, preserving signer pins and version floors. Restore application downloads again without resetting trust. Pausing differs from removal: it leaves APKs published. After successful cycles, cleanup retains the current snapshot, newest preceding snapshot and all snapshots younger than 24 hours. Open file handles remain readable; a subsequent request for an obsolete APK can return 404 after publication changes. Unknown directories are not removed. Temporary cycle downloads are normally removed at cycle exit; crash-left workspace cleanup and individual variant deletion remain pending.
+
+### Development: versioned images (alpha.12)
+
+The main CI attempts publication on a new alpha/beta/rc VERSION after all tests and image scans pass. It creates a prerelease with exact source materials before uploading the tested image to GHCR. Use an explicit version tag, not latest. A manual workflow dispatch with publish_candidate enabled can retry an unpublished candidate; rerun failed jobs to retain the same tested image. Verify publication success before deploying the example Compose file. The current build targets amd64.

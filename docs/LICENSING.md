@@ -22,3 +22,7 @@ Check licensing when introducing a dependency, prefer GPL-compatible open-source
 TrueNAS is optional private backup storage, not a public distribution requirement. Full dependency mirrors and repeated historical review workflows are not mandatory release steps.
 
 References: [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html), [GPLv2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.html).
+
+### Automated prerelease delivery (alpha.12)
+
+The CI publishes the exact tested amd64 image only after preparing a GitHub prerelease with version-specific Debian source packages, project source and build scripts, and installed notices. Debian source identity and files are checked against the exact dpkg inventory and DSC SHA-256 checksums. The source collector runs on a disposable container, not the tested image itself or a production server. Numbered archives avoid a single oversized release asset. Existing versions are not overwritten. This automated delivery is not a legal certification; it replaces repeated manual dependency review. The project remains GPL-3.0-only.

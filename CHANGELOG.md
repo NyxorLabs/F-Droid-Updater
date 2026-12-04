@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12 (development)
+
+- Automatically publish a new prerelease version from main after successful CI, without rebuilding the tested image. Verify archive checksum, image ID, revision and version labels.
+- Publish the exact Debian source packages and project source/build materials with the GitHub prerelease before pushing its versioned GHCR image. Fall back to Debian Snapshot for archived source versions.
+- Never overwrite a different existing image under the same tag. Keep latest and stable releases unchanged.
+
 ## 2.1.0-alpha.11 (development)
 
 - Remove a published application and its variants from the signed index with explicit confirmation; restore the source without resetting its original signer or version floor.
