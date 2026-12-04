@@ -1,0 +1,7 @@
+# Optional isolated admin listener. Use with compose.truenas.yml.
+services:
+  updater:
+    environment:
+      FDROID_ADMIN_PORT: "8081"
+    ports:
+      - "${FDROID_ADMIN_BIND_ADDRESS:-127.0.0.1}:${FDROID_ADMIN_HOST_PORT:-18092}:8081"

@@ -46,6 +46,7 @@ jobs:
           docker compose -f compose.bootstrap.yml config --quiet
           docker compose -f compose.install.yml --profile setup config --quiet
           docker compose -f compose.truenas.yml config --quiet
+          docker compose -f compose.truenas.yml -f compose.admin.yml config --quiet
           docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml --profile preview config --quiet
           docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml -f compose.migration.scheduler.yml --profile preview config --quiet
           docker compose -f compose.migration.yml --profile preview config --quiet
@@ -116,6 +117,44 @@ jobs:
           grep -q 'CI repository' "$work/restarted.html"
           grep -q 'Settings saved' "$work/restarted.html"
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/data/bootstrap/initialized").exists()'
+          # Switch the same container and persistent volume to isolated mode.
+          isolated=("${dc[@]}" -f compose.admin.yml)
+          "${isolated[@]}" up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 updater
+          private=http://127.0.0.1:18092
+          for i in $(seq 1 15); do
+            if curl -fsS "$private/health" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$private/health"
+          for path in /admin /admin/ /admin/settings /admin/update /admin/discover /admin/sources/save; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$base$path")" = 404
+            test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' "$base$path")" = 404
+            test "$(curl -sS -u "$auth" -X POST -o /dev/null -w '%{http_code}' "$base$path")" = 404
+            test "$(curl -sSI -o /dev/null -w '%{http_code}' "$base$path")" = 404
+          done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$private/admin/")" = 401
+          test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' "$private/fdroid/repo/fixture.apk")" = 404
+          test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' "$private/")" = 302
+          test "$(curl -fsS "$base/fdroid/repo/fixture.apk")" = 0123456789
+          curl -fsS -u "$auth" "$private/admin/" -o "$work/isolated.html"
+          grep -q 'CI repository' "$work/isolated.html"
+          csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/isolated.html" | sed -n '1p')
+          post_settings() {
+            curl -sS -u "$auth" -o /dev/null -w '%{http_code}' \
+              --data-urlencode "csrf=$1" --data-urlencode "url=https://fdroid.example.org/fdroid/repo" \
+              --data-urlencode "name=Isolated repository" --data-urlencode "description=Test fixture" \
+              --data-urlencode "interval=300" "$private/admin/settings"
+          }
+          test "$(post_settings wrong)" = 403
+          test "$(post_settings "$csrf")" = 303
+          "${dc[@]}" up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 updater
+          curl -fsS -u "$auth" "$base/admin/" -o "$work/shared-again.html"
+          grep -q 'Isolated repository' "$work/shared-again.html"
+          test "$(curl -fsS "$base/fdroid/repo/fixture.apk")" = 0123456789
+          if curl -fsS --connect-timeout 2 "$private/health"; then
+            echo "Unexpected admin listener in shared mode" >&2
+            exit 1
+          fi
           "${dc[@]}" down -v
           mkdir "$work/bulk"
           sudo chown 10001:10001 "$work/bulk"
@@ -131,6 +170,18 @@ jobs:
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"b"*32); s.mkdir(parents=True); (s/"external.apk").write_bytes(b"external-storage"); (p/"current").symlink_to(s.relative_to(p))'
           sudo test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
           test "$(curl -fsS "$base/fdroid/repo/external.apk")" = external-storage
+      - name: Reject invalid or conflicting admin ports
+        run: |
+          set -euo pipefail
+          for port in 8080 80 65536 invalid; do
+            if timeout 20 docker run --rm --network none -e FDROID_ADMIN_PORT="$port" fdroid-updater:ci; then
+              echo "Invalid port unexpectedly accepted: $port" >&2
+              exit 1
+            else
+              rc=$?
+              test "$rc" -ne 124
+            fi
+          done
       - name: Check distributed license notices
         run: |
           docker run --rm --network none --entrypoint sh fdroid-updater:ci -ec '

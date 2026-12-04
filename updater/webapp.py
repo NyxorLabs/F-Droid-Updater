@@ -15,6 +15,18 @@ PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
 SNAPSHOT = re.compile(r"candidate-[0-9a-f]{32}")
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 CHUNK = 128 * 1024
+PUBLIC_PORT = 8080
+
+
+def admin_port(value):
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,5}", value):
+        raise ValueError("FDROID_ADMIN_PORT must be empty or a port from 1024 to 65535")
+    port = int(value)
+    if not 1024 <= port <= 65535 or port == PUBLIC_PORT:
+        raise ValueError("FDROID_ADMIN_PORT must be a nonprivileged port distinct from 8080")
+    return port
 
 
 def layout(data, repository=None):
@@ -186,9 +198,11 @@ class WebApp:
     def __call__(self, environ, start):
         path = environ.get("PATH_INFO", "")
         method = environ.get("REQUEST_METHOD", "")
-        if path == "/admin":
-            return self.simple(start, "302 Found", extra=[("Location", "/admin/")], head=method == "HEAD")
-        if path.startswith("/admin/"):
+        if path == "/admin" or path.startswith("/admin/"):
+            if self.admin is None:
+                return self.simple(start, "404 Not Found", "Not found", head=method == "HEAD")
+            if path == "/admin":
+                return self.simple(start, "302 Found", extra=[("Location", "/admin/")], head=method == "HEAD")
             return self.admin(environ, start)
         if method not in ("GET", "HEAD"):
             return self.simple(start, "405 Method Not Allowed", extra=[("Allow", "GET, HEAD")])
@@ -222,24 +236,89 @@ class WebApp:
         return self.simple(start, "404 Not Found", "Not found", head=head)
 
 
+class AdminApp:
+    """The private listener has no access to the public file-serving application."""
+    def __init__(self, admin):
+        self.admin = admin
+
+    def __call__(self, environ, start):
+        path = environ.get("PATH_INFO", "")
+        method = environ.get("REQUEST_METHOD", "")
+        if path.startswith("/admin/"):
+            return self.admin(environ, start)
+        if path in ("/", "/admin") and method in ("GET", "HEAD"):
+            status, body, extra = "302 Found", b"", [("Location", "/admin/")]
+        elif path == "/health" and method in ("GET", "HEAD"):
+            status, body, extra = "200 OK", b"ok\n", []
+        else:
+            status, body, extra = "404 Not Found", b"Not found", []
+        start(status, [("Content-Type", "text/plain; charset=utf-8"),
+                       ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+                       ("X-Content-Type-Options", "nosniff")] + extra)
+        return [] if method == "HEAD" else [body]
+
+
 def run_web():
-    from waitress import serve
+    from waitress import create_server
     from .managed import Worker
     from .install import service_lock
+    import signal
     import threading
+
+    port = admin_port(os.environ.get("FDROID_ADMIN_PORT"))
     paths = layout(os.environ.get("FDROID_DATA_DIR", "/data"), os.environ.get("FDROID_REPOSITORY_DIR") or None)
     admin = Admin(paths["config"], paths["bootstrap"], os.environ.get("FDROID_ADMIN_USER", "admin"),
                   os.environ.get("FDROID_ADMIN_PASSWORD", ""), work=paths["work"])
-    app = WebApp(admin, paths["public"], Path(__file__).resolve().parents[1] / "web")
+    admin.isolated = port is not None
+    app = WebApp(admin if port is None else None, paths["public"], Path(__file__).resolve().parents[1] / "web")
     with service_lock(paths["bootstrap"]):
         worker = Worker(admin, paths)
         admin.worker = worker
-        thread = threading.Thread(target=worker.serve, name="fdroid-updates", daemon=True)
-        thread.start()
+        servers = []
+        # Bind every listener before starting the update worker or serving HTTP.
+        def listener(application, number, threads):
+            return create_server(application, host="0.0.0.0", port=number, threads=threads,
+                                 channel_timeout=60, max_request_body_size=MAX_BODY, expose_tracebacks=False)
+        threads = []
+        stopped = threading.Event()
+        errors = []
+        def serve(server):
+            try:
+                server.run()
+                if not stopped.is_set():
+                    errors.append("HTTP listener stopped unexpectedly")
+            except Exception:
+                errors.append("HTTP listener failed")
+            finally:
+                stopped.set()
+        def shutdown(signum, frame):
+            stopped.set()
+        previous = {}
         try:
-            serve(app, host="0.0.0.0", port=8080, threads=8, channel_timeout=60,
-                  max_request_body_size=MAX_BODY, expose_tracebacks=False)
+            servers.append(listener(app, PUBLIC_PORT, 8))
+            if port is not None:
+                servers.append(listener(AdminApp(admin), port, 4))
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                previous[sig] = signal.signal(sig, shutdown)
+            thread = threading.Thread(target=worker.serve, name="fdroid-updates", daemon=True)
+            threads.append(thread)
+            thread.start()
+            for index, server in enumerate(servers):
+                thread = threading.Thread(target=serve, args=(server,), name=f"fdroid-http-{index}", daemon=True)
+                threads.append(thread)
+                thread.start()
+            print("HTTP public port 8080; admin " + (f"port {port}" if port is not None else "shared /admin/"), flush=True)
+            stopped.wait()
+            if errors:
+                raise RuntimeError(errors[0])
         finally:
+            stopped.set()
             worker.stop.set()
             worker.wake.set()
-            thread.join(timeout=10)
+            for server in servers:
+                server.close()
+                server.task_dispatcher.shutdown(cancel_pending=True, timeout=1)
+            for thread in threads:
+                thread.join(timeout=3)
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)

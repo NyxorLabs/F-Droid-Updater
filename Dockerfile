@@ -46,7 +46,7 @@ FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.1.0-alpha.9"
+LABEL org.opencontainers.image.version="2.1.0-alpha.10"
 EXPOSE 8080
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["web"]

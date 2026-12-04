@@ -65,6 +65,7 @@ class Admin:
         self.discovery = {}
         self.discovery_lock = threading.Lock()
         self.worker = None
+        self.isolated = False
         self.expected = hashlib.sha256((username + ":" + password).encode()).digest()
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -178,7 +179,7 @@ label{{display:block;margin:14px 0 5px}}input,textarea,button{{font:inherit;box-
 input,textarea{{width:100%;padding:10px;border:1px solid #888;border-radius:7px;background:transparent}}
 button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:#357c45;color:white}}
 .note{{opacity:.85}}a{{color:inherit}}
-</style><main><header><h1>F-Droid Updater</h1><a href="/">Public repository</a></header>
+</style><main><header><h1>F-Droid Updater</h1>{"" if self.isolated else '<a href="/">Public repository</a>'}</header>
 <p>Administration / Управление</p><section><h2>Repository status</h2><p>{escape(status)}</p>
 {controls}</section>
 <section><h2>Repository settings</h2><p role="status">{escape(message)}</p>

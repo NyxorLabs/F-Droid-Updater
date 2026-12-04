@@ -1,9 +1,10 @@
 import tempfile
+import base64
 from pathlib import Path
 import unittest
 
 from updater.admin import Admin
-from updater.webapp import WebApp, layout
+from updater.webapp import WebApp, AdminApp, admin_port, layout
 
 
 class WebTests(unittest.TestCase):
@@ -21,10 +22,12 @@ class WebTests(unittest.TestCase):
         self.admin = Admin(self.paths["config"], self.paths["bootstrap"], "admin", "local test password")
         self.web = WebApp(self.admin, self.paths["public"], self.assets)
 
-    def request(self, path, method="GET", range_header=None):
+    def request(self, path, method="GET", range_header=None, auth=False):
         env = {"PATH_INFO": path, "REQUEST_METHOD": method}
         if range_header:
             env["HTTP_RANGE"] = range_header
+        if auth:
+            env["HTTP_AUTHORIZATION"] = "Basic " + base64.b64encode(b"admin:local test password").decode()
         result = {}
         def start(status, headers):
             result.update(status=status, headers=dict(headers))
@@ -91,3 +94,39 @@ class WebTests(unittest.TestCase):
             layout(self.data, self.data / "config")
         with self.assertRaises(ValueError):
             layout(self.data, self.root / "missing")
+
+
+    def test_isolated_public_listener_never_routes_to_admin(self):
+        self.publish()
+        self.web = WebApp(None, self.paths["public"], self.assets)
+        for method in ("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"):
+            for path in ("/admin", "/admin/", "/admin/settings", "/admin/update",
+                         "/admin/discover", "/admin/sources/save", "/admin/unknown"):
+                for auth in (False, True):
+                    code, headers, body = self.request(path, method, auth=auth)
+                    self.assertEqual(code, "404", (method, path, auth))
+                    self.assertNotIn("Location", headers)
+                    self.assertNotIn("WWW-Authenticate", headers)
+        self.assertEqual(self.request("/")[2], b"public")
+        self.assertEqual(self.request("/fdroid/repo/fixture.apk")[2], b"0123456789")
+
+    def test_admin_only_listener(self):
+        self.publish()
+        self.web = AdminApp(self.admin)
+        self.assertEqual(self.request("/")[1]["Location"], "/admin/")
+        self.assertEqual(self.request("/admin")[1]["Location"], "/admin/")
+        self.assertEqual(self.request("/health")[0], "200")
+        self.assertEqual(self.request("/health", "HEAD")[2], b"")
+        self.assertEqual(self.request("/admin/")[0], "401")
+        self.assertEqual(self.request("/admin/", auth=True)[0], "200")
+        for path in ("/fdroid/repo/fixture.apk", "/repo/fixture.apk", "/assets/repository.js"):
+            self.assertEqual(self.request(path, auth=True)[0], "404")
+
+    def test_admin_port_validation(self):
+        self.assertIsNone(admin_port(None))
+        self.assertIsNone(admin_port(""))
+        for value in ("8081", "1024", "65535"):
+            self.assertEqual(admin_port(value), int(value))
+        for value in ("0", "80", "8080", "65536", "abc", "-1", " 8081", "8081,8082"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                admin_port(value)

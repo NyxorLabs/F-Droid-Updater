@@ -3,7 +3,7 @@
 # Default: one named volume. Optionally add a second mount at /data/repository.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.9
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.10
     restart: unless-stopped
     stop_grace_period: 30s
     read_only: true
@@ -12,8 +12,11 @@ services:
     security_opt: ["no-new-privileges:true"]
     ports:
       - "127.0.0.1:18091:8080"
+      # Isolated admin mode: uncomment and set FDROID_ADMIN_PORT to 8081.
+      # - "127.0.0.1:18092:8081"
     environment:
       FDROID_ADMIN_USER: "admin"
+      FDROID_ADMIN_PORT: "" # Optional: set 8081 and publish a private admin port
       FDROID_ADMIN_PASSWORD: ""
       GITHUB_TOKEN: "" # Optional: higher GitHub API rate limit
     volumes:

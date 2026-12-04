@@ -79,3 +79,11 @@ After activation, sources can be added, edited, paused or resumed without resett
 ### Development: APK variants (alpha.9)
 
 Select multiple APKs in the GitHub release picker. Variants of one Android package must share the verified certificate and have distinct Android versionCodes; the compatible F-Droid index rejects different APKs with the same package, signer and versionCode. Retention and downgrade checks are independent for each selected filename filter. To extend an existing source, use the picker again; new filters are appended without moving existing slots. Individual variant deletion and same-versionCode variants are not supported. The prior single-variant settings and publication names remain compatible.
+
+### Development: isolated administration (alpha.10)
+
+By default, leave FDROID_ADMIN_PORT empty and use /admin/ on the public listener (container port 8080). To isolate administration, set FDROID_ADMIN_PORT to a distinct nonprivileged port (e.g. 8081) and publish it independently. With Compose use:
+
+    docker compose -f compose.truenas.yml -f compose.admin.yml up -d
+
+Set a unique admin password in the base configuration first. The overlay binds host port 18092 to loopback by default; FDROID_ADMIN_BIND_ADDRESS and FDROID_ADMIN_HOST_PORT can override the host mapping. For TrueNAS Custom App YAML, copy the optional environment and port mapping into compose.truenas.yml. To access from another machine, bind to the server's private LAN address and restrict the port with network controls, or use a private HTTPS reverse proxy/VPN. The public listener must not proxy to the administrative port. Changing the port requires a container restart but preserves configuration, signing identity and APK storage. The admin-only listener redirects / to /admin/ and never serves APKs. The public listener returns 404 for /admin and every /admin/ subpath in isolated mode. The official catalog network options and TrueNAS acceptance remain pending.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.10 (development)
+
+- Optional isolated administration listener via FDROID_ADMIN_PORT. Default shared mode remains unchanged; isolated mode returns 404 for every /admin route on the public port.
+- Both listeners share one management instance, configuration and update worker. The private listener does not serve APKs. Invalid or conflicting ports fail startup.
+- Provide optional compose.admin.yml with loopback-only admin publication by default; test actual HTTP access, CSRF and switching modes with retained settings and APK files.
+
 ## 2.1.0-alpha.9 (development)
 
 - Support selecting multiple APK variants for one Android package, with independent version retention and rollback floors. Require one common signer and distinct versionCodes across published variants, as required by the compatible F-Droid index.
