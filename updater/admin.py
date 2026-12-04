@@ -128,7 +128,10 @@ class Admin:
             output.append("<p>No applications configured.</p>")
         for app in apps:
             label = escape(app.id + " · " + app.repository + (" · paused" if not app.enabled else ""))
-            output.append(f'<details><summary>{label}</summary>')
+            output.append(f'<details><summary>{label} · {len(app.patterns)} APK variant(s)</summary>')
+            if app.extra_patterns:
+                output.append("<p>Additional APK filters:</p><ul>" + "".join(
+                    f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul>")
             if not locked or self.worker is not None:
                 output.append(form(app))
                 action = "toggle" if locked else "delete"
@@ -212,7 +215,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                     f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"> '
                     f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
                 wizard = (f'<section><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>'
-                          '<p>Select APKs (one variant per Android package for now).</p>'
+                          '<p>Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.</p>'
                           '<form action="/admin/discover/add" method="post">'
                           f'<input type="hidden" name="csrf" value="{self.csrf}">'
                           f'<input type="hidden" name="ticket" value="{ticket}">{options}'
@@ -234,7 +237,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             with self.lock:
                 if self.identity_exists() and self.worker is None:
                     return self.respond(start, "409 Conflict", "Managed worker unavailable")
-                self.sources.write([*self.sources.read(), *new])
+                self.sources.add_discovered(new)
                 self.notify_worker()
             self.discovery.pop(form["ticket"][0], None)
             return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
@@ -260,8 +263,10 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         message = escape(str(report.get("error", "")))
         publication = escape(str(report.get("publication", "not attempted")))
         items = "".join(f'<li>{escape(name)}: {escape(str(value.get("status", "")))} '
-                        f'{escape(str(value.get("error", "")))}</li>'
-                        for name, value in report.get("applications", {}).items())
+                        f'{escape(str(value.get("error", "")))}'
+                        + ("<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(str(v.get("status", "")))}</li>'
+                           for v in value.get("variants", [])) + "</ul>" if value.get("variants") else "")
+                        + "</li>" for name, value in report.get("applications", {}).items())
         label = "Check updates now" if active else "Start automatic updates"
         return (f'<p>Update status: {status} · Publication: {publication}</p><p>{message}</p>'
                 f'<ul>{items}</ul><form method="post" action="/admin/update">'

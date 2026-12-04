@@ -1,5 +1,5 @@
 """Strict parsing of the user-owned application configuration."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 
@@ -19,6 +19,11 @@ class App:
     signer_sha256: str | None = None
     gpg_fingerprint: str | None = None
     enabled: bool = True
+    extra_patterns: tuple[str, ...] = ()
+
+    @property
+    def patterns(self):
+        return (self.asset_pattern, *self.extra_patterns)
 
 
 def load_config(path: Path) -> tuple[App, ...]:
@@ -41,7 +46,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
     for index, raw in enumerate(data["apps"], 1):
         if (not isinstance(raw, dict)
                 or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
-                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled"}):
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -68,6 +73,17 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
         if app.gpg_fingerprint is not None and (not isinstance(app.gpg_fingerprint, str)
                 or not re.fullmatch(r"[0-9A-F]{40}|[0-9A-F]{64}", app.gpg_fingerprint)):
             raise ConfigError(f"App {index}: GPG fingerprint must be uppercase hexadecimal")
+        if (not isinstance(app.extra_patterns, (list, tuple)) or len(app.extra_patterns) > 7
+                or any(not isinstance(p, str) or not 1 <= len(p) <= 256 for p in app.extra_patterns)):
+            raise ConfigError(f"App {index}: invalid additional APK filters")
+        for pattern in app.extra_patterns:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ConfigError(f"App {index}: invalid additional APK filter") from exc
+        if len(set(app.patterns)) != len(app.patterns):
+            raise ConfigError(f"App {index}: duplicate APK filters")
+        app = replace(app, extra_patterns=tuple(app.extra_patterns))
         if type(app.enabled) is not bool:
             raise ConfigError(f"App {index}: enabled must be boolean")
         ids.add(app.id)

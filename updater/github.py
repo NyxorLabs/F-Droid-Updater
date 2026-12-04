@@ -1,5 +1,5 @@
 """GitHub release discovery and bounded HTTPS transfers."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import http.client
 import json
 import re
@@ -123,6 +123,15 @@ class GitHub:
     def latest(self, app):
         release = self.release(app.repository)
         return self.make_asset(app.repository, release, select_asset(app, release))
+
+    def latest_variants(self, app):
+        release = self.release(app.repository)
+        assets = [self.make_asset(app.repository, release,
+                                  select_asset(replace(app, asset_pattern=pattern, extra_patterns=()), release))
+                  for pattern in app.patterns]
+        if len({asset.id for asset in assets}) != len(assets):
+            raise TransferError("APK variant filters match the same release asset")
+        return assets
 
     def make_asset(self, repository, release, asset):
         tag = release.get("tag_name")

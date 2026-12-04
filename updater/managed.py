@@ -51,6 +51,37 @@ def current_snapshot(public):
     return current
 
 
+def variant_key(app_id, slot):
+    return app_id if slot == 0 else f"{app_id}#{slot + 1}"
+
+
+def variant_name(app_id, code, slot):
+    suffix = "" if slot == 0 else f"_v{slot + 1}"
+    return f"{app_id}_{code}{suffix}.apk"
+
+
+def variant_groups(packages, apps):
+    """Recover slot identity from authenticated APK filenames, including alpha.7/8."""
+    configured = {app.id: app for app in apps}
+    groups = {}
+    for package, versions in packages.items():
+        app = configured.get(package)
+        if app is None:
+            raise RepositoryError("Published app missing from configuration")
+        for digest, record in versions.items():
+            name, _, _, code = record
+            slots = [slot for slot in range(len(app.patterns))
+                     if name == variant_name(package, code, slot)]
+            if len(slots) != 1:
+                raise RepositoryError("Published APK variant is missing from configuration")
+            groups.setdefault(variant_key(package, slots[0]), {})[digest] = record
+    return groups
+
+
+def variant_floor(packages, apps):
+    return latest_records(variant_groups(packages, apps))
+
+
 def identity(paths, config):
     root, public = paths["bootstrap"], paths["public"]
     initialized = root / "initialized"
@@ -103,12 +134,13 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     if current is None and floor:
         raise RepositoryError("Published repository is missing; restore its storage")
     existing = verify_current(current, data, apps) if current else {}
-    assert_floor(latest_records(existing), floor)
+    assert_floor(variant_floor(existing, apps), floor)
     helpers = connection_files(data)
     connected = connection_state(current, helpers) if current else False
     # Refresh the persisted floor from the authenticated current snapshot.
-    atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": latest_records(existing)})
+    atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": variant_floor(existing, apps)})
     expected = {p: dict(v) for p, v in existing.items()}
+    groups = variant_groups(existing, apps)
     files = {v[1]: current / v[0] for vv in existing.values() for v in vv.values()}
     # All temporary APK bytes live on the selected bulk-storage volume.
     with tempfile.TemporaryDirectory(prefix="cycle-", dir=paths["work"]) as tmp:
@@ -121,20 +153,32 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 on_app(app.id, {"status": "paused"})
                 continue
             try:
-                asset = client.latest(app)
-                path, digest, _ = stage(work / "downloads", app, asset, client)
-                gpg_status = verify_release(app, asset, path, digest, client, paths["bootstrap"] / "upstream")
-                versions = expected.setdefault(app.id, {})
-                record, status = select_update(app, versions, asset, path, digest)
-                if record is not None:
-                    # Stable unique publication names, independent of upstream filenames.
-                    name = f"{app.id}_{record[3]}.apk"
-                    versions[digest] = (name, digest, record[2], record[3])
-                    files[digest] = path
-                    expected[app.id] = retained(versions, app.keep_versions)
-                else:
-                    expected[app.id] = retained(versions, app.keep_versions)
-                on_app(app.id, {"status": status, "tag": asset.tag, "gpg": gpg_status})
+                assets = (client.latest_variants(app) if len(app.patterns) > 1 else [client.latest(app)])
+                if len(assets) != len(app.patterns) or len({a.id for a in assets}) != len(assets):
+                    raise SelectionError("APK variant selection is incomplete or ambiguous")
+                results = []
+                for slot, asset in enumerate(assets):
+                    if stop.is_set():
+                        raise SchedulerError("Shutdown requested")
+                    path, digest, _ = stage(work / "downloads", app, asset, client)
+                    gpg_status = verify_release(app, asset, path, digest, client, paths["bootstrap"] / "upstream")
+                    key = variant_key(app.id, slot)
+                    versions = groups.setdefault(key, {})
+                    record, status = select_update(app, versions, asset, path, digest)
+                    if record is not None:
+                        name = variant_name(app.id, record[3], slot)
+                        versions[digest] = (name, digest, record[2], record[3])
+                        files[digest] = path
+                    groups[key] = retained(versions, app.keep_versions)
+                    results.append({"slot": slot + 1, "status": status, "asset": asset.name,
+                                    "tag": asset.tag, "gpg": gpg_status})
+                combined = [v for slot in range(len(app.patterns))
+                            for v in groups[variant_key(app.id, slot)].values()]
+                if len({v[3] for v in combined}) != len(combined):
+                    raise VerificationError("Selected APK variants have conflicting versionCodes; F-Droid requires distinct codes")
+                expected[app.id] = {v[1]: v for v in combined}
+                on_app(app.id, {"status": "new" if any(r["status"] == "new" for r in results) else "unchanged",
+                                "variants": results})
             except (SelectionError, TransferError, VerificationError, OSError) as exc:
                 failures = True
                 on_app(app.id, {"status": "failed", "error": "I/O error" if isinstance(exc, OSError) else str(exc)})
@@ -194,7 +238,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             link.symlink_to(candidate.relative_to(public), target_is_directory=True)
             os.replace(link, pointer)
             sync_dir(public)
-            atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": latest_records(expected)})
+            atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": variant_floor(expected, apps)})
             return "published"
         finally:
             link.unlink(missing_ok=True)

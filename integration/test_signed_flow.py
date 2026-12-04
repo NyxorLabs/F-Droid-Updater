@@ -436,6 +436,42 @@ class SignedFlow(unittest.TestCase):
             self.assertTrue(managed_cycle(paths, config, [replace(app, keep_versions=1)], client_for(4, new_apk)))
             self.assertEqual(len(list(managed_pointer.glob("*.apk"))), 1)
             self.assertEqual(sha256_file(managed_key), key_hash)
+            # Existing primary slot survives adding a second APK variant. A
+            # second variant can have a lower versionCode than the primary.
+            variant_app = replace(app, extra_patterns=(r"secondary-.*\.apk",), keep_versions=1)
+            class VariantClient(LocalTransfer):
+                def __init__(self, pairs):
+                    self.pairs = pairs
+                def latest_variants(self, app):
+                    return [asset for asset, path in self.pairs]
+                def transfer(self, asset, write):
+                    path = next(p for a, p in self.pairs if a.id == asset.id)
+                    LocalTransfer(path).transfer(asset, write)
+
+            def variants(first, second):
+                pair = []
+                for slot, (code, path) in enumerate((first, second)):
+                    asset = Asset(100 + code + slot * 100, f"variant-{slot}-{code}.apk",
+                                  path.stat().st_size, sha256_file(path), "", "v1", app.repository)
+                    pair.append((asset, path))
+                return VariantClient(pair)
+
+            self.assertTrue(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (2, originals[2]))))
+            self.assertEqual({p.name for p in managed_pointer.glob("*.apk")},
+                             {f"{PACKAGE}_4.apk", f"{PACKAGE}_2_v2.apk"})
+            self.assertTrue(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (3, originals[3]))))
+            self.assertEqual({p.name for p in managed_pointer.glob("*.apk")},
+                             {f"{PACKAGE}_4.apk", f"{PACKAGE}_3_v2.apk"})
+            saved = managed_pointer.readlink()
+            self.assertFalse(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (2, originals[2]))))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertFalse(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (4, new_apk))))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertEqual(sha256_file(managed_key), key_hash)
             self.assertFalse(list(managed_data.rglob("*.apk")))
             self.assertTrue(list(managed_bulk.rglob("*.apk")))
 

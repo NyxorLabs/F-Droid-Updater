@@ -7,8 +7,8 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | CORE-001 | Single container, separate optional APK storage | CI passed |
 | ADMIN-001 | Authenticated administration and GitHub release picker | CI passed |
 | UPDATE-001 | Automatic download, verification and signed publication | CI passed |
-| ADMIN-002 | Live source management, pause/resume and editable repository settings | alpha.8 CI pending verification |
-| UPDATE-002 | Multiple APK variants per Android package | Planned |
+| ADMIN-002 | Live source management, pause/resume and editable repository settings | alpha.8 CI passed |
+| UPDATE-002 | Multiple APK variants per Android package with distinct versionCodes and independent history | alpha.9 CI pending |
 | ADMIN-SEC-001 | Optional isolated administration listener | Planned; before public deployment |
 | UPDATE-003 | Remove published applications and prune obsolete snapshots | Planned |
 | RELEASE-001 | Automated versioned image publication and corresponding license/source materials | Planned |

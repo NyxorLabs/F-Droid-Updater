@@ -191,3 +191,23 @@ class AdminTests(unittest.TestCase):
         replacement.worker = Worker(replacement, {"bootstrap": self.bootstrap, "state": state})
         self.assertTrue(replacement.worker.enabled())
         self.assertTrue(replacement.identity_exists())
+
+
+    def test_append_discovered_variants_without_resetting_primary(self):
+        from dataclasses import replace
+        from updater.config import ConfigError
+        self.assertEqual(self.source_save()[0], "303")
+        initial = self.app.sources.read()[0]
+        additional = replace(initial, asset_pattern=r"extra-.*\.apk", keep_versions=10)
+        self.app.sources.add_discovered([additional])
+        result = self.app.sources.read()[0]
+        self.assertEqual(result.asset_pattern, initial.asset_pattern)
+        self.assertEqual(result.extra_patterns, (additional.asset_pattern,))
+        self.assertEqual(result.keep_versions, initial.keep_versions)
+        self.app.sources.add_discovered([additional])
+        self.assertEqual(self.app.sources.read()[0], result)
+        with self.assertRaises(ConfigError):
+            self.app.sources.add_discovered([replace(additional, signer_sha256="b"*64)])
+        self.assertEqual(self.app.sources.read()[0], result)
+        self.assertEqual(self.source_save(original=initial.id, keep_versions="5")[0], "303")
+        self.assertEqual(self.app.sources.read()[0].extra_patterns, result.extra_patterns)

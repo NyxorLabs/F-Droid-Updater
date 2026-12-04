@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.9 (development)
+
+- Support selecting multiple APK variants for one Android package, with independent version retention and rollback floors. Require one common signer and distinct versionCodes across published variants, as required by the compatible F-Droid index.
+- Append additional discovered variants to an existing source without changing its signing pin, repository key or existing variant history. Existing alpha.7/8 APK filenames and floor remain compatible.
+- Report individual variant update results. Reject ambiguous matching or versionCode conflicts without replacing the public snapshot.
+
 ## 2.1.0-alpha.8 (development)
 
 - Allow adding and editing sources after scheduler activation, with immutable Android package ID and signer pin for existing sources.

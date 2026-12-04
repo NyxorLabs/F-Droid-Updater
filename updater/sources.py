@@ -79,9 +79,26 @@ class Sources:
             previous = apps[matches[0]]
             if locked and (app.id != previous.id or app.signer_sha256 != previous.signer_sha256):
                 raise ConfigError("Published package ID and signing certificate cannot be changed")
-            apps[matches[0]] = replace(app, enabled=previous.enabled)
+            apps[matches[0]] = replace(app, enabled=previous.enabled, extra_patterns=previous.extra_patterns)
         else:
             apps.append(app)
+        self.write(apps)
+
+    def add_discovered(self, new):
+        apps = list(self.read())
+        for incoming in new:
+            matches = [i for i, old in enumerate(apps) if old.id == incoming.id]
+            if not matches:
+                apps.append(incoming)
+                continue
+            index = matches[0]
+            previous = apps[index]
+            if (previous.signer_sha256 != incoming.signer_sha256
+                    or previous.repository.lower() != incoming.repository.lower()):
+                raise ConfigError("Existing APK variants require the same repository and Android signer")
+            # Slot order is permanent: existing variant history must not move.
+            additions = tuple(p for p in incoming.patterns if p not in previous.patterns)
+            apps[index] = replace(previous, extra_patterns=(*previous.extra_patterns, *additions))
         self.write(apps)
 
     def toggle(self, app_id):

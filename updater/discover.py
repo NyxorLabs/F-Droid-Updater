@@ -1,4 +1,5 @@
 """Inspect selected release APKs, deriving pins and conservative filename rules."""
+from dataclasses import replace
 from pathlib import Path
 import re
 import tempfile
@@ -38,15 +39,23 @@ def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk):
         raise ConfigError("Select up to 8 APKs from the displayed release")
     if sum(a.size for a in chosen) > 2 * 1024**3:
         raise ConfigError("Selected APKs exceed the 2 GiB inspection limit")
-    apps = []
+    apps = {}
+    codes = {}
     with tempfile.TemporaryDirectory(prefix="inspect-", dir=work) as directory:
         for asset in chosen:
             path, digest, _ = stage(Path(directory), SimpleNamespace(id="inspect"), asset, client)
             info = inspector(path)
             if sha256_file(path) != digest:
                 raise VerificationError("APK changed during inspection")
-            apps.append(App(info.package, asset.repository, filename_rule(asset, info, assets),
-                            keep, info.signer_sha256))
-    if len({app.id for app in apps}) != len(apps):
-        raise ConfigError("Multiple APKs with the same Android package are not supported yet; choose one variant per package")
-    return parse_config({"apps": [vars(app) for app in apps]})
+            pattern = filename_rule(asset, info, assets)
+            previous = apps.get(info.package)
+            if info.version_code in codes.setdefault(info.package, set()):
+                raise ConfigError("Selected APKs share the same package and versionCode; select only one of those variants")
+            codes[info.package].add(info.version_code)
+            if previous:
+                if previous.signer_sha256 != info.signer_sha256 or previous.repository != asset.repository:
+                    raise ConfigError("Selected APK variants have different certificates or repositories")
+                apps[info.package] = replace(previous, extra_patterns=(*previous.extra_patterns, pattern))
+            else:
+                apps[info.package] = App(info.package, asset.repository, pattern, keep, info.signer_sha256)
+    return parse_config({"apps": [vars(app) for app in apps.values()]})

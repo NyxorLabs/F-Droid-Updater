@@ -75,3 +75,7 @@ After saving settings and adding sources, click Start automatic updates in /admi
 ### Development: live source management (alpha.8)
 
 After activation, sources can be added, edited, paused or resumed without resetting the repository. Paused sources retain their published APKs. The package ID and Android signer pin of an existing source cannot be changed; the repository URL remains fixed. Name, description, interval and retention are editable. New settings request an update cycle; an in-progress cycle uses its initial configuration and the next cycle picks up the changes. Permanent deletion of published packages and multiple variants remain pending.
+
+### Development: APK variants (alpha.9)
+
+Select multiple APKs in the GitHub release picker. Variants of one Android package must share the verified certificate and have distinct Android versionCodes; the compatible F-Droid index rejects different APKs with the same package, signer and versionCode. Retention and downgrade checks are independent for each selected filename filter. To extend an existing source, use the picker again; new filters are appended without moving existing slots. Individual variant deletion and same-versionCode variants are not supported. The prior single-variant settings and publication names remain compatible.
