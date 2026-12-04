@@ -41,6 +41,8 @@ def request(url, target=None, expected=None):
 def archived_source(package, version, destination):
     url = BASE + "/mr/package/" + quote(package, safe="") + "/" + quote(version, safe="") + "/srcfiles?fileinfo=1"
     metadata = request(url)
+    if metadata.get("package") != package or metadata.get("version") != version:
+        raise RuntimeError("Snapshot package/version mismatch")
     hashes = [item["hash"] for item in metadata["result"]]
     if not hashes or not all(re.fullmatch(r"[a-f0-9]{40}", h) for h in hashes):
         raise RuntimeError("Invalid snapshot source listing")
@@ -57,28 +59,80 @@ def archived_source(package, version, destination):
         request(BASE + "/file/" + h, target, h)
 
 
-def verify_source(package, version, destination):
-    dsc, = destination.glob("*.dsc")
-    raw = dsc.read_text(encoding="utf-8")
-    fields = dict(re.findall(r"^(Source|Version): (.+)$", raw, re.M))
-    if fields != {"Source": package, "Version": version}:
-        raise RuntimeError("Source package identity mismatch")
-    block = re.search(r"^Checksums-Sha256:\n((?: [^\n]+\n)+)", raw, re.M)
-    if not block:
-        raise RuntimeError("Source package lacks SHA256 file checksums")
-    approved = {dsc.name}
-    for line in block[1].splitlines():
+def control_fields(raw):
+    """Parse Debian control fields, accepting tabs, trailing whitespace and folds."""
+    fields = {}
+    key = None
+    for line in raw.splitlines():
+        if line.startswith("-----BEGIN PGP SIGNATURE-----"):
+            break
+        if line.startswith((" ", "\t")) and key:
+            fields[key] += "\n" + line.strip()
+        elif match := re.fullmatch(r"([A-Za-z0-9-]+):[ \t]*(.*)", line):
+            key = match[1].lower()
+            if key in fields:
+                raise RuntimeError("Duplicate control field: " + key)
+            fields[key] = match[2].strip()
+        else:
+            key = None
+    return fields
+
+
+def verify_files(fields, destination, extra=()):
+    approved = set(extra)
+    checksums = fields.get("checksums-sha256", "").strip()
+    if not checksums:
+        raise RuntimeError("Source listing lacks SHA256 file checksums")
+    for line in checksums.splitlines():
         digest, size, name = line.split()
-        if not re.fullmatch(r"[a-f0-9]{64}", digest) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+_.~:-]*", name):
+        if (not re.fullmatch(r"[a-f0-9]{64}", digest)
+                or not re.fullmatch(r"[0-9]+", size)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+_.~:-]*", name)
+                or name in approved):
             raise RuntimeError("Malformed source checksum")
         path = destination / name
+        if path.is_symlink() or not path.is_file():
+            raise RuntimeError("Missing or unsafe source file: " + name)
         with path.open("rb") as handle:
             actual = hashlib.file_digest(handle, "sha256").hexdigest()
         if actual != digest or path.stat().st_size != int(size):
-            raise RuntimeError("Source package file differs from DSC")
+            raise RuntimeError("Source package checksum mismatch: " + name)
         approved.add(name)
     if approved != {p.name for p in destination.iterdir()}:
         raise RuntimeError("Unexpected source package files")
+
+
+def verify_apt_source(package, version, destination, records):
+    # APT authenticated the Sources index; verify the exact package/version's
+    # entire file set against it, including the .dsc itself. Historical DSC
+    # files need not use the same formatting as the current Sources index.
+    matches = []
+    for paragraph in re.split(r"\n[ \t]*\n", records.strip()):
+        fields = control_fields(paragraph)
+        if fields.get("package") == package and fields.get("version") == version:
+            matches.append(fields)
+    if not matches:
+        raise RuntimeError(f"No authenticated APT source record for {package}={version}")
+    for fields in matches:
+        try:
+            verify_files(fields, destination)
+            dsc, = destination.glob("*.dsc")
+            return
+        except (RuntimeError, ValueError):
+            continue
+    raise RuntimeError(f"Downloaded source files do not match signed APT index: {package}={version}")
+
+
+def verify_source(package, version, destination):
+    # For archived sources the exact Snapshot lookup and per-file hashes were
+    # already verified. Also verify the DSC and every SHA256 it declares.
+    dsc, = destination.glob("*.dsc")
+    fields = control_fields(dsc.read_text(encoding="utf-8"))
+    actual = fields.get("version", "")
+    if fields.get("source") != package or actual != version:
+        raise RuntimeError(f"Source package identity mismatch: expected {package}={version}; "
+                           f"DSC contains {fields.get('source')!r}={actual!r}")
+    verify_files(fields, destination, extra=(dsc.name,))
 
 
 def main():
@@ -109,7 +163,10 @@ def main():
             shutil.rmtree(destination)
             destination.mkdir()
             archived_source(package, version, destination)
-        verify_source(package, version, destination)
+            verify_source(package, version, destination)
+        else:
+            records = subprocess.check_output(["apt-cache", "showsrc", "--only-source", package], text=True)
+            verify_apt_source(package, version, destination, records)
     # Keep package sets together where possible, below GitHub's 2 GiB asset cap.
     # Archive members are already compressed upstream tarballs; avoid recompression.
     files = sorted(source.rglob("*"))

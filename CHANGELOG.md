@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.12.1 (development)
+
+- Fix source collection for historical Debian control metadata. Verify files including the DSC against the authenticated exact-version APT Sources record, with strict Snapshot fallback and SHA-256 verification. Add regression tests for whitespace, version mismatches and modified files.
+
 ## 2.1.0-alpha.12 (development)
 
 - Automatically publish a new prerelease version from main after successful CI, without rebuilding the tested image. Verify archive checksum, image ID, revision and version labels.

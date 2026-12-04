@@ -33,6 +33,7 @@ USER 10001:10001
 FROM base AS test
 COPY apps.example.yml ./
 COPY tests/ tests/
+COPY scripts/release-sources.py scripts/release-sources.py
 RUN fdroid --version && apksigner version && aapt version && python3 -m unittest discover -s tests -v && python3 -m updater --config apps.example.yml validate
 
 FROM test AS integration
@@ -46,7 +47,7 @@ FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.1.0-alpha.12"
+LABEL org.opencontainers.image.version="2.1.0-alpha.12.1"
 EXPOSE 8080
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["web"]
