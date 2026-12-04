@@ -15,6 +15,7 @@ services:
     environment:
       FDROID_ADMIN_USER: "admin"
       FDROID_ADMIN_PASSWORD: ""
+      GITHUB_TOKEN: "" # Optional: higher GitHub API rate limit
     volumes:
       - data:/data
       # Optional: pre-create a separate POSIX dataset owned by UID/GID 10001.

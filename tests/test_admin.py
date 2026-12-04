@@ -160,3 +160,27 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.request("/admin/discover/add", "POST", values={
             "csrf": self.app.csrf, "ticket": "missing", "asset": "17", "keep_versions": "3"})[0], "400")
         self.assertEqual(self.app.sources.read(), ())
+
+
+    def test_enable_scheduler_requires_configuration_and_persists(self):
+        from updater.managed import Worker
+        state = self.config.parent / "state"
+        state.mkdir()
+        worker = Worker(self.app, {"bootstrap": self.bootstrap, "state": state})
+        self.app.worker = worker
+        self.assertIn("Start automatic updates", self.request()[2])
+        form = {"csrf": self.app.csrf}
+        self.assertEqual(self.request("/admin/update", "POST", auth=False, values=form)[0], "401")
+        self.assertEqual(self.request("/admin/update", "POST", values={"csrf": "wrong"})[0], "403")
+        self.assertEqual(self.request("/admin/update", "POST", values=form)[0], "400")
+        self.assertEqual(self.save()[0], "303")
+        self.assertEqual(self.source_save()[0], "303")
+        self.assertEqual(self.request("/admin/update", "POST", values=form)[0], "303")
+        self.assertTrue(worker.enabled())
+        self.assertTrue(worker.wake.is_set())
+        self.assertIn("Check updates now", self.request()[2])
+        self.assertEqual(self.source_save(original="org.example.app", keep_versions="5")[0], "409")
+        replacement = Admin(self.config, self.bootstrap, "admin", self.password)
+        replacement.worker = Worker(replacement, {"bootstrap": self.bootstrap, "state": state})
+        self.assertTrue(replacement.worker.enabled())
+        self.assertTrue(replacement.identity_exists())
