@@ -117,7 +117,7 @@ class Admin:
             ]
             inputs = "".join(
                 f'<label>{label}<input name="{key}" value="{e(key)}" maxlength="{limit}" '
-                f'placeholder="{escape(hint, quote=True)}"{" required" if needed else ""}></label>'
+                f'placeholder="{escape(hint, quote=True)}"{" required" if needed else ""}{" readonly" if app and locked and key in ("id", "signer_sha256") else ""}></label>'
                 for key, label, hint, limit, needed in fields)
             return (f'<form action="/admin/sources/save" method="post">'
                     f'<input type="hidden" name="csrf" value="{self.csrf}">'
@@ -127,18 +127,20 @@ class Admin:
         if not apps:
             output.append("<p>No applications configured.</p>")
         for app in apps:
-            label = escape(app.id + " · " + app.repository)
+            label = escape(app.id + " · " + app.repository + (" · paused" if not app.enabled else ""))
             output.append(f'<details><summary>{label}</summary>')
-            if locked:
-                output.append("<p>Editing published sources will be enabled with the managed scheduler.</p>")
-            else:
+            if not locked or self.worker is not None:
                 output.append(form(app))
-                output.append(f'<form action="/admin/sources/delete" method="post">'
+                action = "toggle" if locked else "delete"
+                button = ("Pause downloads" if app.enabled else "Resume downloads") if locked else "Remove source"
+                output.append(f'<form action="/admin/sources/{action}" method="post">'
                               f'<input type="hidden" name="csrf" value="{self.csrf}">'
                               f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
-                              '<button type="submit">Remove source</button></form>')
+                              f'<button type="submit">{button}</button></form>')
+                if locked:
+                    output.append("<p>Pausing keeps published APKs available.</p>")
             output.append("</details>")
-        if not locked:
+        if not locked or self.worker is not None:
             output.append(f'<h3>Add application</h3><form action="/admin/discover" method="post">'
                           f'<input type="hidden" name="csrf" value="{self.csrf}">'
                           '<label>GitHub URL<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
@@ -152,10 +154,11 @@ class Admin:
         if apps is None:
             apps = self.sources.read()
         e = lambda k: escape(str(values[k]), quote=True)
-        status = "Repository configuration is locked while automatic updates are enabled." if self.identity_exists() else (
+        status = "Repository URL and existing Android signer pins are locked; sources and update interval can be managed." if self.identity_exists() else (
             "Settings saved. Configure GitHub sources below." if current else
             "Not configured. Save repository settings to get started.")
-        disabled = " disabled" if self.identity_exists() else ""
+        disabled = " disabled" if self.identity_exists() and self.worker is None else ""
+        url_locked = " readonly" if self.identity_exists() else ""
         controls = self.update_panel()
         source = "https://github.com/NyxorLabs/F-Droid-Updater"
         revision = os.environ.get("FDROID_SOURCE_REVISION", "")
@@ -179,7 +182,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">
 <fieldset{disabled} style="border:0;padding:0;margin:0">
-<label for="url">Public HTTPS repository URL</label><input id="url" name="url" type="url" required maxlength="2048" placeholder="https://fdroid.example.org/fdroid/repo" value="{e("url")}">
+<label for="url">Public HTTPS repository URL</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org/fdroid/repo" value="{e("url")}">
 <label for="name">Name</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
 <label for="description">Description</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">Update interval (seconds)</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
@@ -193,8 +196,8 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             return self.respond(start, "409 Conflict", "Another inspection is running")
         try:
             with self.lock:
-                if self.identity_exists():
-                    return self.respond(start, "409 Conflict", "Published source changes are not enabled yet")
+                if self.identity_exists() and self.worker is None:
+                    return self.respond(start, "409 Conflict", "Managed worker unavailable")
                 current, apps = self.read(), self.sources.read()
             if path == "/admin/discover":
                 repo = normalize_repository(form["repository"][0])
@@ -229,9 +232,10 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                 raise ConfigError("Invalid version retention")
             new = inspect_selected(self.github, record[1], {int(item) for item in raw_ids}, self.work, int(keep))
             with self.lock:
-                if self.identity_exists():
-                    return self.respond(start, "409 Conflict", "Published source changes are not enabled yet")
+                if self.identity_exists() and self.worker is None:
+                    return self.respond(start, "409 Conflict", "Managed worker unavailable")
                 self.sources.write([*self.sources.read(), *new])
+                self.notify_worker()
             self.discovery.pop(form["ticket"][0], None)
             return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
         except (ValueError, RepositoryError, TransferError, VerificationError) as exc:
@@ -242,6 +246,10 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             return self.respond(start, "503 Service Unavailable", "Inspection storage unavailable")
         finally:
             self.discovery_lock.release()
+
+    def notify_worker(self):
+        if self.worker and self.worker.enabled():
+            self.worker.wake.set()
 
     def update_panel(self):
         if self.worker is None:
@@ -269,7 +277,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/discover", "/admin/discover/add", "/admin/update"):
+        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/discover", "/admin/discover/add", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -343,16 +351,22 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                 except OSError:
                     return self.respond(start, "503 Service Unavailable", "Cannot start update worker")
                 return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
-            if self.identity_exists():
-                return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized.", apps))
+            locked = self.identity_exists()
+            if locked and (self.worker is None or path == "/admin/sources/delete"):
+                return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized. Pause published sources instead.", apps))
             try:
                 if path == "/admin/settings":
                     candidate = settings({k: form[k][0] for k in FIELDS})
+                    if locked and (current is None or current["url"] != candidate["url"]):
+                        raise ConfigError("Repository URL cannot be changed after activation")
                     atomic_json(self.path, candidate)
                 elif path == "/admin/sources/save":
-                    self.sources.save(form["original"][0], {k: form[k][0] for k in SOURCE_FIELDS})
+                    self.sources.save(form["original"][0], {k: form[k][0] for k in SOURCE_FIELDS}, locked=locked)
+                elif path == "/admin/sources/toggle":
+                    self.sources.toggle(form["id"][0])
                 else:
                     self.sources.delete(form["id"][0])
+                self.notify_worker()
             except (ValueError, RepositoryError) as exc:
                 return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
             except OSError:

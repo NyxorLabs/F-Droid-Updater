@@ -71,3 +71,7 @@ In the current development UI, enter a public GitHub repository URL, select APKs
 ### Development: managed scheduler (alpha.7)
 
 After saving settings and adding sources, click Start automatic updates in /admin/. This persists activation and starts the first cycle. Further cycles run at the configured interval, including after restart; Check updates now requests a cycle. The page shows the current status and per-source errors. Refresh to see changes. Signing credentials and publication floor stay in application data; APKs, temporary build files and public snapshots stay on repository storage. No migration or preexisting baseline is needed. A failed cycle preserves the last published snapshot. Source changes after activation, multiple APK variants per package and automatic pruning of old snapshots remain pending. Do not expose this development image publicly or use it for the old production repository.
+
+### Development: live source management (alpha.8)
+
+After activation, sources can be added, edited, paused or resumed without resetting the repository. Paused sources retain their published APKs. The package ID and Android signer pin of an existing source cannot be changed; the repository URL remains fixed. Name, description, interval and retention are editable. New settings request an update cycle; an in-progress cycle uses its initial configuration and the next cycle picks up the changes. Permanent deletion of published packages and multiple variants remain pending.

@@ -431,6 +431,11 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(managed_pointer.readlink(), saved)
             self.assertFalse(managed_cycle(paths, config, [app], client_for(1, originals[1])))
             self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertTrue(managed_cycle(paths, config, [replace(app, enabled=False)], None))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertTrue(managed_cycle(paths, config, [replace(app, keep_versions=1)], client_for(4, new_apk)))
+            self.assertEqual(len(list(managed_pointer.glob("*.apk"))), 1)
+            self.assertEqual(sha256_file(managed_key), key_hash)
             self.assertFalse(list(managed_data.rglob("*.apk")))
             self.assertTrue(list(managed_bulk.rglob("*.apk")))
 

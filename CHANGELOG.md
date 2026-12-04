@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-alpha.8 (development)
+
+- Allow adding and editing sources after scheduler activation, with immutable Android package ID and signer pin for existing sources.
+- Pause or resume automatic downloads per source while retaining published APKs. Apply retention changes even when the latest release is unchanged.
+- Allow changing repository name, description and interval without changing the URL or signing key. Request a cycle when managed settings change.
+- Permanent deletion of published packages and multiple variants of one package are pending.
+
 ## 2.1.0-alpha.7 (development)
 
 - Connect the browser-configured sources to a serial automatic update worker, with explicit first activation, persistent scheduling, manual update requests and a status panel.

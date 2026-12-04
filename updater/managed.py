@@ -117,6 +117,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         for app in apps:
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
+            if not app.enabled:
+                on_app(app.id, {"status": "paused"})
+                continue
             try:
                 asset = client.latest(app)
                 path, digest, _ = stage(work / "downloads", app, asset, client)
@@ -129,6 +132,8 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     versions[digest] = (name, digest, record[2], record[3])
                     files[digest] = path
                     expected[app.id] = retained(versions, app.keep_versions)
+                else:
+                    expected[app.id] = retained(versions, app.keep_versions)
                 on_app(app.id, {"status": status, "tag": asset.tag, "gpg": gpg_status})
             except (SelectionError, TransferError, VerificationError, OSError) as exc:
                 failures = True
@@ -137,7 +142,16 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             raise RepositoryError("One or more sources failed; last published snapshot preserved")
         if stop.is_set():
             raise SchedulerError("Shutdown requested")
-        if (current and connected and expected == existing
+        if not expected:
+            return "waiting"
+        branding = read_object(current / "index-v2.json").get("repo", {}) if current else {}
+        def localized(value):
+            if isinstance(value, dict):
+                return value.get("en-US") or next(iter(value.values()), "")
+            return value
+        branding_matches = (localized(branding.get("name")) == config["name"]
+                            and localized(branding.get("description")) == config["description"])
+        if (current and connected and branding_matches and expected == existing
                 and 0 <= time.time() - (current / "entry.jar").stat().st_mtime < 86400):
             return "unchanged"
         repo = work / "repo"

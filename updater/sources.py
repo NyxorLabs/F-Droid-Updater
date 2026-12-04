@@ -1,5 +1,5 @@
 """Persistent application sources shared by the admin UI and update engine."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import re
@@ -69,17 +69,26 @@ class Sources:
             raise ConfigError("Application configuration is too large")
         atomic_json(self.path, payload)
 
-    def save(self, original, values):
+    def save(self, original, values, *, locked=False):
         apps = list(self.read())
         app = source_from_form(values)
         if original:
             matches = [i for i, old in enumerate(apps) if old.id == original]
             if len(matches) != 1:
                 raise ConfigError("Source no longer exists")
-            apps[matches[0]] = app
+            previous = apps[matches[0]]
+            if locked and (app.id != previous.id or app.signer_sha256 != previous.signer_sha256):
+                raise ConfigError("Published package ID and signing certificate cannot be changed")
+            apps[matches[0]] = replace(app, enabled=previous.enabled)
         else:
             apps.append(app)
         self.write(apps)
+
+    def toggle(self, app_id):
+        apps = self.read()
+        if not any(app.id == app_id for app in apps):
+            raise ConfigError("Source no longer exists")
+        self.write([replace(app, enabled=not app.enabled) if app.id == app_id else app for app in apps])
 
     def delete(self, app_id):
         apps = self.read()

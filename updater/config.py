@@ -18,6 +18,7 @@ class App:
     keep_versions: int
     signer_sha256: str | None = None
     gpg_fingerprint: str | None = None
+    enabled: bool = True
 
 
 def load_config(path: Path) -> tuple[App, ...]:
@@ -40,7 +41,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
     for index, raw in enumerate(data["apps"], 1):
         if (not isinstance(raw, dict)
                 or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
-                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint"}):
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -67,6 +68,8 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
         if app.gpg_fingerprint is not None and (not isinstance(app.gpg_fingerprint, str)
                 or not re.fullmatch(r"[0-9A-F]{40}|[0-9A-F]{64}", app.gpg_fingerprint)):
             raise ConfigError(f"App {index}: GPG fingerprint must be uppercase hexadecimal")
+        if type(app.enabled) is not bool:
+            raise ConfigError(f"App {index}: enabled must be boolean")
         ids.add(app.id)
         result.append(app)
     return tuple(result)
