@@ -173,15 +173,34 @@ jobs:
       - name: Reject invalid or conflicting admin ports
         run: |
           set -euo pipefail
+          password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$password"
           for port in 8080 80 65536 invalid; do
-            if timeout 20 docker run --rm --network none -e FDROID_ADMIN_PORT="$port" fdroid-updater:ci; then
+            if output=$(timeout 20 docker run --rm --network none \
+              -e FDROID_ADMIN_PASSWORD="$password" -e FDROID_ADMIN_PORT="$port" fdroid-updater:ci 2>&1); then
               echo "Invalid port unexpectedly accepted: $port" >&2
               exit 1
             else
               rc=$?
               test "$rc" -ne 124
+              grep -q 'FDROID_ADMIN_PORT' <<< "$output"
             fi
           done
+          docker run --rm --network none -e FDROID_ADMIN_PASSWORD="$password" \
+            -e FDROID_ADMIN_PORT=8081 --entrypoint python3 fdroid-updater:ci -c '
+          import socket
+          from pathlib import Path
+          from updater.webapp import run_web
+          with socket.socket() as occupied:
+              occupied.bind(("0.0.0.0", 8081))
+              occupied.listen()
+              try:
+                  run_web()
+              except OSError:
+                  assert not Path("/data/bootstrap/initialized").exists()
+              else:
+                  raise AssertionError("Conflicting admin port was accepted")
+          '
       - name: Check distributed license notices
         run: |
           docker run --rm --network none --entrypoint sh fdroid-updater:ci -ec '
