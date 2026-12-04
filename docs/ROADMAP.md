@@ -1,0 +1,51 @@
+# Development roadmap
+
+This roadmap tracks the 2.1 development series. Implemented functionality must pass CI and later TrueNAS acceptance before the stable release. Existing production installations are out of scope for this series.
+
+| Task | Scope | Status |
+| --- | --- | --- |
+| CORE-001 | Single container, separate optional APK storage | CI passed |
+| ADMIN-001 | Authenticated administration and GitHub release picker | CI passed |
+| UPDATE-001 | Automatic download, verification and signed publication | CI passed |
+| ADMIN-002 | Live source management, pause/resume and editable repository settings | alpha.8 CI pending verification |
+| UPDATE-002 | Multiple APK variants per Android package | Planned |
+| ADMIN-SEC-001 | Optional isolated administration listener | Planned; before public deployment |
+| UPDATE-003 | Remove published applications and prune obsolete snapshots | Planned |
+| RELEASE-001 | Automated versioned image publication and corresponding license/source materials | Planned |
+| INSTALL-001 | TrueNAS Custom App acceptance | Planned |
+| INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
+
+## ADMIN-SEC-001 — Administration access isolation
+
+### Required behavior
+
+- Default: one HTTP listener on container port 8080, serving the public repository and authenticated administration at /admin/.
+- Optional: configure a separate administration port. The container remains a single application/container, using the same persistent settings, signing identity, update worker and admin authorization.
+- In separate-port mode the public listener must not serve or redirect to administration endpoints: /admin, /admin/ and all admin subpaths return 404, regardless of credentials or HTTP method. The administrative listener serves only the administration routes, with an appropriate root redirect and health endpoint; it does not need to serve the public APK catalog.
+- Keep existing authentication, CSRF checks and failed-login throttling in both modes. Hiding a path or changing a port is not a substitute for authorization.
+- Support independent host port publishing/binding, so only the public listener is exposed by the public reverse proxy and the administration listener can be restricted to a LAN, VPN or private reverse proxy. Do not rely on untrusted forwarding headers to enforce access.
+- Do not expose a second port by default. Configuration is applied at container startup, without changing the repository URL, data or signing key.
+
+### Proposed configuration (subject to implementation)
+
+- `FDROID_ADMIN_PORT`: unset/empty = shared listener; otherwise a valid nonprivileged TCP port distinct from the public listener (example 8081).
+- Docker Compose / TrueNAS Custom App: retain the existing public port mapping and add an optional admin mapping only when separate-port mode is enabled. Example host ports 18091 for public access and 18092 for private administration.
+- TrueNAS catalog: optional separate administration port in Network Configuration; document the private access recommendation and how to reach the admin UI in each mode.
+- Invalid or conflicting port configuration must fail startup clearly instead of silently falling back to a public administration route.
+
+### Acceptance
+
+1. Shared mode: public catalog and /admin/ accessible on the original port; anonymous admin access returns 401.
+2. Isolated mode: public routes remain accessible, every administration route on the public port returns 404 (including authenticated requests and POST).
+3. Admin port: authorized management works, unauthorized requests fail, CSRF is enforced, and the public APK routes are not served.
+4. Both listeners share one worker and one configuration; neither mode creates another signing identity or changes the public repository URL.
+5. Restart and switch modes while retaining data; verify public APK delivery and signed indexes, admin settings and scheduler persistence.
+6. Verify both modes through actual HTTP requests in Docker CI, then verify private admin access and public reverse-proxy isolation on TrueNAS.
+
+### Additional hardening to evaluate
+
+Explicit administrative disable switch, optional LAN/VPN address restrictions, session/logout improvements and audit logging. These are separate follow-up decisions, not prerequisites for implementing the required port isolation. Use HTTPS for administrative access when crossing a trusted local boundary.
+
+## Licensing
+
+Keep third-party notices and required source materials in the release workflow. The proposed noncommercial licensing of project-owned code remains a separate decision; existing GPL releases retain their terms. Avoid unnecessary repeated audits.
