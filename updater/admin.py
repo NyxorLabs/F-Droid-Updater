@@ -128,21 +128,29 @@ class Admin:
         if not apps:
             output.append("<p>No applications configured.</p>")
         for app in apps:
-            label = escape(app.id + " · " + app.repository + (" · paused" if not app.enabled else ""))
+            label = escape(app.id + " · " + app.repository + (" · removed" if app.removed else " · paused" if not app.enabled else ""))
             output.append(f'<details><summary>{label} · {len(app.patterns)} APK variant(s)</summary>')
             if app.extra_patterns:
                 output.append("<p>Additional APK filters:</p><ul>" + "".join(
                     f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul>")
             if not locked or self.worker is not None:
                 output.append(form(app))
-                action = "toggle" if locked else "delete"
-                button = ("Pause downloads" if app.enabled else "Resume downloads") if locked else "Remove source"
+                action = ("restore" if app.removed else "toggle") if locked else "delete"
+                button = ("Restore application" if app.removed else "Pause downloads" if app.enabled else "Resume downloads") if locked else "Remove source"
                 output.append(f'<form action="/admin/sources/{action}" method="post">'
                               f'<input type="hidden" name="csrf" value="{self.csrf}">'
                               f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
                               f'<button type="submit">{button}</button></form>')
-                if locked:
+                if locked and not app.removed:
                     output.append("<p>Pausing keeps published APKs available.</p>")
+                    output.append(f'<form action="/admin/sources/remove" method="post">'
+                                  f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                                  f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
+                                  '<label><input style="width:auto" type="checkbox" name="confirm" value="yes" required>'
+                                  ' Remove this application and all its APK variants from the next public index.</label>'
+                                  '<button type="submit">Remove from repository</button></form>')
+                elif app.removed:
+                    output.append("<p>Removed from future publications. Signer and version history are retained for restoration.</p>")
             output.append("</details>")
         if not locked or self.worker is not None:
             output.append(f'<h3>Add application</h3><form action="/admin/discover" method="post">'
@@ -263,13 +271,15 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         status = escape(str(report.get("status", "waiting" if active else "not started")))
         message = escape(str(report.get("error", "")))
         publication = escape(str(report.get("publication", "not attempted")))
+        cleanup = escape(str(report.get("pruned_snapshots", 0)))
+        warning = escape(str(report.get("cleanup_warning", "")))
         items = "".join(f'<li>{escape(name)}: {escape(str(value.get("status", "")))} '
                         f'{escape(str(value.get("error", "")))}'
                         + ("<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(str(v.get("status", "")))}</li>'
                            for v in value.get("variants", [])) + "</ul>" if value.get("variants") else "")
                         + "</li>" for name, value in report.get("applications", {}).items())
         label = "Check updates now" if active else "Start automatic updates"
-        return (f'<p>Update status: {status} · Publication: {publication}</p><p>{message}</p>'
+        return (f'<p>Update status: {status} · Publication: {publication}</p><p>{message}</p><p>Snapshots cleaned: {cleanup} {warning}</p>'
                 f'<ul>{items}</ul><form method="post" action="/admin/update">'
                 f'<input type="hidden" name="csrf" value="{self.csrf}">'
                 f'<button type="submit">{label}</button></form>'
@@ -283,7 +293,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/discover", "/admin/discover/add", "/admin/update"):
+        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -330,7 +340,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                         set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else
                         {"repository"} if path == "/admin/discover" else
                         {"ticket", "asset", "keep_versions"} if path == "/admin/discover/add" else
-                        set() if path == "/admin/update" else {"id"})
+                        set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
                 raise ValueError()
             if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
@@ -370,6 +380,12 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                     self.sources.save(form["original"][0], {k: form[k][0] for k in SOURCE_FIELDS}, locked=locked)
                 elif path == "/admin/sources/toggle":
                     self.sources.toggle(form["id"][0])
+                elif path == "/admin/sources/remove":
+                    if not locked or form["confirm"][0] != "yes":
+                        raise ConfigError("Confirm removal from the published repository")
+                    self.sources.set_removed(form["id"][0], True)
+                elif path == "/admin/sources/restore":
+                    self.sources.set_removed(form["id"][0], False)
                 else:
                     self.sources.delete(form["id"][0])
                 self.notify_worker()

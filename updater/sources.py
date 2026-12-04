@@ -79,7 +79,7 @@ class Sources:
             previous = apps[matches[0]]
             if locked and (app.id != previous.id or app.signer_sha256 != previous.signer_sha256):
                 raise ConfigError("Published package ID and signing certificate cannot be changed")
-            apps[matches[0]] = replace(app, enabled=previous.enabled, extra_patterns=previous.extra_patterns)
+            apps[matches[0]] = replace(app, enabled=previous.enabled, extra_patterns=previous.extra_patterns, removed=previous.removed)
         else:
             apps.append(app)
         self.write(apps)
@@ -101,10 +101,19 @@ class Sources:
             apps[index] = replace(previous, extra_patterns=(*previous.extra_patterns, *additions))
         self.write(apps)
 
+    def set_removed(self, app_id, removed):
+        apps = self.read()
+        if not any(app.id == app_id for app in apps):
+            raise ConfigError("Source no longer exists")
+        self.write([replace(app, removed=removed, enabled=not removed)
+                    if app.id == app_id else app for app in apps])
+
     def toggle(self, app_id):
         apps = self.read()
         if not any(app.id == app_id for app in apps):
             raise ConfigError("Source no longer exists")
+        if any(app.id == app_id and app.removed for app in apps):
+            raise ConfigError("Restore the removed source first")
         self.write([replace(app, enabled=not app.enabled) if app.id == app_id else app for app in apps])
 
     def delete(self, app_id):

@@ -41,13 +41,13 @@ def signed_json(path, fingerprint, deprecated=False):
     return read_signed_index(path, fingerprint, legacy=deprecated)
 
 
-def inventory(index, url, auxiliary=None):
+def inventory(index, url, auxiliary=None, *, allow_empty=False):
     """Normalize signed v1 package records to the exact expected v2 file set."""
     try:
         if index["repo"]["address"] != url:
             raise RepositoryError("Legacy signed repository URL differs")
         packages = index["packages"]
-        if not isinstance(packages, dict) or not packages:
+        if not isinstance(packages, dict) or (not packages and not allow_empty):
             raise RepositoryError("Empty legacy package set")
         result = {}
         names = set()
@@ -90,7 +90,7 @@ def inventory(index, url, auxiliary=None):
                 codes.add(code)
                 records[digest] = (name, digest, size, code)
             result[app_id] = records
-        if not result:
+        if not result and not allow_empty:
             raise RepositoryError("No Android APKs in signed legacy index")
         return result
     except (KeyError, TypeError, AttributeError):
@@ -232,7 +232,7 @@ def verify_repo_icon(repo, index):
             raise RepositoryError("Repository icon differs from signed index")
 
 
-def generate(work, secret_dir, legacy, expected):
+def generate(work, secret_dir, legacy, expected, *, allow_empty=False):
     data, key = credentials(secret_dir)
     config = {"repo_url": data["repo_url"], "repo_name": legacy.get("name", "F-Droid"),
               "repo_description": legacy.get("description", "F-Droid repository"),
@@ -254,7 +254,7 @@ def generate(work, secret_dir, legacy, expected):
     verify_repo_icon(repo, read_object(repo / "index-v2.json"))
     # Verify both compatibility and modern index, not just file existence.
     if inventory(signed_json(repo / "index-v1.jar", data["fingerprint"], deprecated=True),
-                 data["repo_url"]) != expected:
+                 data["repo_url"], allow_empty=allow_empty) != expected:
         raise RepositoryError("New v1 index differs from legacy inventory")
     for versions in expected.values():
         for name, digest, size, _ in versions.values():

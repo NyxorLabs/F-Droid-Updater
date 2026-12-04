@@ -57,9 +57,9 @@ def current_path(private, public):
     return path
 
 
-def verify_current(repo, data, apps):
+def verify_current(repo, data, apps, *, allow_empty=False):
     signed = signed_json(repo / "index-v1.jar", data["fingerprint"], deprecated=True)
-    expected = inventory(signed, data["repo_url"])
+    expected = inventory(signed, data["repo_url"], allow_empty=allow_empty)
     verify_index(repo, data, expected)
     v2 = read_object(repo / "index-v2.json")
     if v2.get("repo", {}).get("address") != data["repo_url"]:

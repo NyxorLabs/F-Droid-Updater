@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.11 (development)
+
+- Remove a published application and its variants from the signed index with explicit confirmation; restore the source without resetting its original signer or version floor.
+- Allow signed empty managed repositories while keeping the legacy migration checks strict.
+- Automatically prune superseded snapshots after successful cycles, retaining current, newest preceding and all snapshots younger than 24 hours. Display cleanup count and warnings.
+
 ## 2.1.0-alpha.10 (development)
 
 - Optional isolated administration listener via FDROID_ADMIN_PORT. Default shared mode remains unchanged; isolated mode returns 404 for every /admin route on the public port.

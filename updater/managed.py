@@ -121,7 +121,10 @@ def identity(paths, config):
     floor = read_object(floor_path)
     if floor.get("fingerprint") != data["fingerprint"] or not isinstance(floor.get("packages"), dict):
         raise RepositoryError("Missing or incompatible publication floor")
-    return secret_dir, data, floor_path, floor["packages"]
+    retired = floor.get("retired", [])
+    if not isinstance(retired, list) or any(not isinstance(key, str) or key not in floor["packages"] for key in retired):
+        raise RepositoryError("Invalid retired publication history")
+    return secret_dir, data, floor_path, floor["packages"], set(retired)
 
 
 def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: None):
@@ -129,16 +132,22 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     if not apps or any(not app.signer_sha256 for app in apps):
         raise ConfigError("Configure at least one pinned APK source")
     public = paths["public"]
-    secret_dir, data, floor_path, floor = identity(paths, config)
+    secret_dir, data, floor_path, floor, retired = identity(paths, config)
     current = current_snapshot(public)
     if current is None and floor:
         raise RepositoryError("Published repository is missing; restore its storage")
-    existing = verify_current(current, data, apps) if current else {}
-    assert_floor(variant_floor(existing, apps), floor)
+    existing = verify_current(current, data, apps, allow_empty=True) if current else {}
+    high = variant_floor(existing, apps)
+    removed_keys = {variant_key(app.id, slot) for app in apps if app.removed
+                    for slot in range(len(app.patterns))}
+    assert_floor(high, {key: record for key, record in floor.items()
+                        if key in high or key not in retired | removed_keys})
+    floor.update(high)
+    retired = set(floor) - set(high)
     helpers = connection_files(data)
     connected = connection_state(current, helpers) if current else False
     # Refresh the persisted floor from the authenticated current snapshot.
-    atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": variant_floor(existing, apps)})
+    atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": floor, "retired": sorted(retired)})
     expected = {p: dict(v) for p, v in existing.items()}
     groups = variant_groups(existing, apps)
     files = {v[1]: current / v[0] for vv in existing.values() for v in vv.values()}
@@ -149,6 +158,10 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         for app in apps:
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
+            if app.removed:
+                expected.pop(app.id, None)
+                on_app(app.id, {"status": "removed"})
+                continue
             if not app.enabled:
                 on_app(app.id, {"status": "paused"})
                 continue
@@ -166,6 +179,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     versions = groups.setdefault(key, {})
                     record, status = select_update(app, versions, asset, path, digest)
                     if record is not None:
+                        if key in floor and (record[3] < floor[key][3]
+                                or (record[3] == floor[key][3] and digest != floor[key][1])):
+                            raise VerificationError("APK violates retained publication history")
                         name = variant_name(app.id, record[3], slot)
                         versions[digest] = (name, digest, record[2], record[3])
                         files[digest] = path
@@ -186,7 +202,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             raise RepositoryError("One or more sources failed; last published snapshot preserved")
         if stop.is_set():
             raise SchedulerError("Shutdown requested")
-        if not expected:
+        if not expected and not current and not any(app.removed for app in apps):
             return "waiting"
         branding = read_object(current / "index-v2.json").get("repo", {}) if current else {}
         def localized(value):
@@ -210,7 +226,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 shutil.copyfile(files[digest], target)
                 if target.stat().st_size != size or sha256_file(target) != digest:
                     raise RepositoryError("APK changed during publication")
-        generate(work, secret_dir, config, expected)
+        generate(work, secret_dir, config, expected, allow_empty=True)
         snapshots = public / "snapshots"
         if snapshots.is_symlink():
             raise RepositoryError("Unsafe snapshots directory")
@@ -221,7 +237,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         try:
             export_public(repo, candidate, expected)
             write_connection(candidate, helpers)
-            if verify_current(candidate, data, apps) != expected:
+            if verify_current(candidate, data, apps, allow_empty=True) != expected:
                 raise RepositoryError("Exported snapshot differs from verified inventory")
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
@@ -238,12 +254,37 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             link.symlink_to(candidate.relative_to(public), target_is_directory=True)
             os.replace(link, pointer)
             sync_dir(public)
-            atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": variant_floor(expected, apps)})
+            high = variant_floor(expected, apps)
+            floor.update(high)
+            atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": floor,
+                                     "retired": sorted(set(floor) - set(high))})
             return "published"
         finally:
             link.unlink(missing_ok=True)
             if candidate.exists() and (not pointer.is_symlink() or pointer.readlink() != candidate.relative_to(public)):
                 shutil.rmtree(candidate)
+
+
+def prune_snapshots(public, *, now=None, grace=86400):
+    """Keep current, newest preceding snapshot, and all recent snapshots."""
+    now = time.time() if now is None else now
+    current = current_snapshot(public)
+    if current is None:
+        return 0
+    snapshots = public / "snapshots"
+    candidates = [p for p in snapshots.iterdir()
+                  if SNAPSHOT.fullmatch(p.name) and not p.is_symlink() and p.is_dir()
+                  and p != current and (p / "entry.jar").is_file()
+                  and not (p / "entry.jar").is_symlink()]
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    removed = 0
+    for path in candidates[1:]:
+        if now - path.stat().st_mtime >= grace:
+            shutil.rmtree(path)
+            removed += 1
+    if removed:
+        sync_dir(snapshots)
+    return removed
 
 
 def run_cycle(paths, config, apps, client, stop=None):
@@ -261,6 +302,10 @@ def run_cycle(paths, config, apps, client, stop=None):
         save()
         try:
             report["publication"] = publish_cycle(paths, config, apps, client, stop, on_app)
+            try:
+                report["pruned_snapshots"] = prune_snapshots(paths["public"])
+            except (OSError, RepositoryError):
+                report["cleanup_warning"] = "Snapshot cleanup failed; retry next cycle"
             report["status"] = "success"
             report["last_success_at"] = int(time.time())
         except (ConfigError, RepositoryError, TransferError, VerificationError, SchedulerError, OSError) as exc:

@@ -211,3 +211,24 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.app.sources.read()[0], result)
         self.assertEqual(self.source_save(original=initial.id, keep_versions="5")[0], "303")
         self.assertEqual(self.app.sources.read()[0].extra_patterns, result.extra_patterns)
+
+
+    def test_remove_and_restore_published_source(self):
+        from updater.managed import Worker
+        state = self.config.parent / "state"
+        state.mkdir()
+        self.app.worker = Worker(self.app, {"bootstrap": self.bootstrap, "state": state})
+        self.assertEqual(self.save()[0], "303")
+        self.assertEqual(self.source_save()[0], "303")
+        self.assertEqual(self.request("/admin/update", "POST", values={"csrf": self.app.csrf})[0], "303")
+        form = {"csrf": self.app.csrf, "id": "org.example.app", "confirm": "no"}
+        self.assertEqual(self.request("/admin/sources/remove", "POST", values=form)[0], "400")
+        self.assertEqual(self.request("/admin/sources/remove", "POST", values=dict(form, confirm="yes"))[0], "303")
+        removed = self.app.sources.read()[0]
+        self.assertTrue(removed.removed)
+        self.assertFalse(removed.enabled)
+        self.assertEqual(removed.signer_sha256, "a"*64)
+        self.assertEqual(self.request("/admin/sources/restore", "POST", values={
+            "csrf": self.app.csrf, "id": removed.id})[0], "303")
+        self.assertFalse(self.app.sources.read()[0].removed)
+        self.assertTrue(self.app.sources.read()[0].enabled)

@@ -20,6 +20,7 @@ class App:
     gpg_fingerprint: str | None = None
     enabled: bool = True
     extra_patterns: tuple[str, ...] = ()
+    removed: bool = False
 
     @property
     def patterns(self):
@@ -46,7 +47,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
     for index, raw in enumerate(data["apps"], 1):
         if (not isinstance(raw, dict)
                 or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
-                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns"}):
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns", "removed"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -84,6 +85,8 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
         if len(set(app.patterns)) != len(app.patterns):
             raise ConfigError(f"App {index}: duplicate APK filters")
         app = replace(app, extra_patterns=tuple(app.extra_patterns))
+        if type(app.removed) is not bool:
+            raise ConfigError(f"App {index}: removed must be boolean")
         if type(app.enabled) is not bool:
             raise ConfigError(f"App {index}: enabled must be boolean")
         ids.add(app.id)

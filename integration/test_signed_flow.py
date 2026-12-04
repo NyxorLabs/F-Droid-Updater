@@ -485,6 +485,21 @@ class SignedFlow(unittest.TestCase):
                 variants((4, new_apk), (4, new_apk))))
             self.assertEqual(managed_pointer.readlink(), saved)
             self.assertEqual(sha256_file(managed_key), key_hash)
+            self.assertTrue(managed_cycle(paths, config, [replace(variant_app, removed=True, enabled=False)], None))
+            self.assertEqual(list(managed_pointer.glob("*.apk")), [])
+            self.assertEqual(read_object(managed_pointer / "index-v2.json")["packages"], {})
+            removed_pointer = managed_pointer.readlink()
+            self.assertFalse(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (2, originals[2]))))
+            self.assertEqual(managed_pointer.readlink(), removed_pointer)
+            self.assertTrue(managed_cycle(paths, config, [variant_app],
+                variants((4, new_apk), (3, originals[3]))))
+            self.assertEqual(len(list(managed_pointer.glob("*.apk"))), 2)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            from updater.managed import prune_snapshots
+            import time
+            self.assertGreater(prune_snapshots(paths["public"], now=time.time()+86401), 0)
+            self.assertEqual(len(list((paths["public"] / "snapshots").iterdir())), 2)
             self.assertFalse(list(managed_data.rglob("*.apk")))
             self.assertTrue(list(managed_bulk.rglob("*.apk")))
 
