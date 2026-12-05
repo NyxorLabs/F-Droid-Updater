@@ -30,8 +30,8 @@ from .sources import Sources, SOURCE_FIELDS, POLICY_FIELDS
 
 # A fixed inline script is allowed by its CSP hash, not unsafe-inline.
 ADMIN_SCRIPT = """(() => {
-  const reset = () => {
-    document.querySelectorAll('form[data-submitting]').forEach(form => {
+  const reset = (only = null) => {
+    (only ? [only] : document.querySelectorAll('form[data-submitting]')).forEach(form => {
       delete form.dataset.submitting;
       form.removeAttribute('aria-busy');
       form.querySelectorAll('button[data-original-label]').forEach(button => {
@@ -82,7 +82,42 @@ ADMIN_SCRIPT = """(() => {
   if (document.getElementById('live-update-status')) {
     window.setInterval(refreshStatus, 3000);
   }
-  window.addEventListener('pageshow', reset);
+  const focusWorkflow = root => {
+    const target = root.querySelector('#release-picker, #release-history, #source-discovery') || root;
+    target.setAttribute('tabindex', '-1');
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'start'});
+  };
+  const submitDiscovery = async (form, payload) => {
+    const root = document.getElementById('source-workflow');
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        body: payload
+      });
+      if (new URL(response.url).origin !== location.origin ||
+          ![200, 400].includes(response.status)) throw new Error('Discovery failed');
+      const html = await response.text();
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      const next = page.getElementById('source-workflow');
+      if (!next || !root || !root.isConnected) throw new Error('Missing discovery result');
+      const replacement = document.importNode(next, true);
+      root.replaceWith(replacement);
+      focusWorkflow(replacement);
+      refreshStatus();
+    } catch (_) {
+      reset(form);
+      const notice = document.createElement('p');
+      notice.dataset.submitStatus = '';
+      notice.setAttribute('role', 'alert');
+      notice.className = 'error';
+      notice.textContent = document.body.dataset.discoveryError;
+      form.append(notice);
+    }
+  };
+  const workflow = document.getElementById('source-workflow');
+  if (workflow && workflow.dataset.wizard === 'true') focusWorkflow(workflow);
+  window.addEventListener('pageshow', () => reset());
   document.addEventListener('submit', event => {
     const form = event.target;
     if (form.dataset.submitting) {
@@ -103,9 +138,12 @@ ADMIN_SCRIPT = """(() => {
       notice.textContent = document.body.dataset.selectMessage;
       return;
     }
+    const finding = form.action.endsWith('/admin/discover');
+    const partial = (finding || picker) && document.getElementById('source-workflow');
+    const payload = partial ? new URLSearchParams(new FormData(form)) : null;
+    if (partial) event.preventDefault();
     form.dataset.submitting = 'true';
     form.setAttribute('aria-busy', 'true');
-    const finding = form.action.endsWith('/admin/discover');
     const message = picker ? document.body.dataset.inspectMessage :
       finding ? document.body.dataset.findMessage : document.body.dataset.saveMessage;
     form.querySelectorAll('button').forEach(button => {
@@ -123,6 +161,7 @@ ADMIN_SCRIPT = """(() => {
     notice.setAttribute('role', 'status');
     notice.setAttribute('aria-live', 'polite');
     notice.textContent = document.body.dataset.waitMessage;
+    if (partial) submitDiscovery(form, payload);
   });
 })();"""
 SCRIPT_HASH = base64.b64encode(hashlib.sha256(ADMIN_SCRIPT.encode("utf-8")).digest()).decode("ascii")
@@ -401,7 +440,8 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 @media(prefers-reduced-motion:reduce){{.busy::before{{animation:none}}button{{transition:none}}}}
 .note{{opacity:.85}}a{{color:inherit}}
-</style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
+#release-picker,#release-history,#source-discovery{{scroll-margin-top:12px}}
+</style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}" data-discovery-error="{escape(t("Could not load discovery result. Check the source list before retrying."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
 <p>{t("Administration")}</p><section><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
 {controls}</section>
 <section><h2>{t("Repository settings")}</h2><p role="status">{escape(error(message))}</p>
@@ -415,7 +455,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 <label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
 <button type="submit">{t("Save settings")}</button></fieldset></form></section>
-{wizard or self.source_panel(apps, self.identity_exists())}
+<div id="source-workflow" data-wizard="{str(bool(wizard)).lower()}">{wizard or self.source_panel(apps, self.identity_exists())}</div>
 <footer><p><a href="{source}">{t("Source code (GPL-3.0-only)")}</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">{t("Release source materials and licenses")}</a></p></footer></main><script>{ADMIN_SCRIPT}</script></body></html>"""
 
     def release_history(self, repo, page, releases):
@@ -441,7 +481,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             return (f'<form action="/admin/discover" method="post"><input type="hidden" name="csrf" value="{self.csrf}">'
                     f'<input type="hidden" name="repository" value="{escape(repo, quote=True)}">'
                     f'<input type="hidden" name="page" value="{number}"><button>{t(label)}</button></form>')
-        return (f'<section><h2>{escape(repo)} · {t("Release history")}</h2>'
+        return (f'<section id="release-history"><h2>{escape(repo)} · {t("Release history")}</h2>'
                 f'<p>{t("Page")} {page}</p>'
                 + ("".join(rows) if rows else f'<p>{t("No published releases on this page.")}</p>')
                 + (page_form(page - 1, "Previous page") if page > 1 else "")

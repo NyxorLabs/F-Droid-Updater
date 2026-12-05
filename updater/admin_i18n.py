@@ -177,6 +177,7 @@ RU = {
     "Select at least one APK": "Выберите хотя бы один APK",
     "Checking selected APKs…": "Проверка выбранных APK…",
     "Searching GitHub…": "Поиск на GitHub…",
+    "Could not load discovery result. Check the source list before retrying.": "Не удалось получить результат. Перед повторной попыткой проверьте список источников.",
     "Processing…": "Выполняется…",
     "Please wait for the operation to finish. Do not submit the form again.": "Операция выполняется. Повторное нажатие не требуется.",
     "If the architectures share a versionCode, select one APK or a universal APK if available.": "Если архитектуры имеют одинаковый versionCode, выберите один APK или универсальный APK, если он доступен."

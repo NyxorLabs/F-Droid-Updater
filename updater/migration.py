@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import sys
 import tempfile
 import uuid
 
@@ -232,7 +233,7 @@ def verify_repo_icon(repo, index):
             raise RepositoryError("Repository icon differs from signed index")
 
 
-def generate(work, secret_dir, legacy, expected, *, allow_empty=False):
+def generate(work, secret_dir, legacy, expected, *, allow_empty=False, resolve_app_icons=False):
     data, key = credentials(secret_dir)
     config = {"repo_url": data["repo_url"], "repo_name": legacy.get("name", "F-Droid"),
               "repo_description": legacy.get("description", "F-Droid repository"),
@@ -246,7 +247,11 @@ def generate(work, secret_dir, legacy, expected, *, allow_empty=False):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             yaml.safe_dump(config, handle)
-        command(["fdroid", "update", "--create-metadata"], work)
+        if resolve_app_icons:
+            command([sys.executable, str(Path(__file__).with_name("fdroid_icons.py")),
+                     "--create-metadata"], work)
+        else:
+            command(["fdroid", "update", "--create-metadata"], work)
     finally:
         path.unlink(missing_ok=True)
     repo = work / "repo"

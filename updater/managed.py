@@ -23,6 +23,41 @@ from .staging import sha256_file, stage
 from .upstream import verify_release
 
 SNAPSHOT = re.compile(r"candidate-[0-9a-f]{32}")
+ICON_SCHEMA = 1
+APP_ICON = re.compile(r"/icons(?:-[0-9]+)?/[A-Za-z0-9][A-Za-z0-9_.+-]*\.png")
+
+
+def icon_snapshot_ready(marker, current):
+    if current is None or marker.is_symlink():
+        return False
+    try:
+        return read_object(marker) == {"schema": ICON_SCHEMA, "snapshot": current.name}
+    except RepositoryError:
+        return False
+
+
+def verify_app_icons(repo, *, report_missing=False):
+    """Validate optional icon files against the authenticated v2 index."""
+    for package, entry in read_object(repo / "index-v2.json")["packages"].items():
+        icons = entry.get("metadata", {}).get("icon")
+        if icons is None:
+            if report_missing:
+                emit("app_icon_unavailable", package=package)
+            continue
+        if not isinstance(icons, dict) or not icons:
+            raise RepositoryError("Invalid signed application icon")
+        for item in icons.values():
+            if not isinstance(item, dict):
+                raise RepositoryError("Invalid signed application icon")
+            name, digest, size = item.get("name"), item.get("sha256"), item.get("size")
+            if (not isinstance(name, str) or not APP_ICON.fullmatch(name)
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                    or type(size) is not int or size <= 0):
+                raise RepositoryError("Invalid signed application icon")
+            path = repo / name[1:]
+            if (path.parent.is_symlink() or path.is_symlink() or not path.is_file()
+                    or path.stat().st_size != size or sha256_file(path) != digest):
+                raise RepositoryError("Application icon differs from signed index")
 
 
 def sync_dir(path):
@@ -230,8 +265,11 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             return value
         branding_matches = (localized(branding.get("name")) == config["name"]
                             and localized(branding.get("description")) == config["description"])
+        icon_marker = paths["state"] / "app-icon-schema.json"
         if (current and connected and branding_matches and expected == existing
+                and icon_snapshot_ready(icon_marker, current)
                 and 0 <= time.time() - (current / "entry.jar").stat().st_mtime < 86400):
+            verify_app_icons(current)
             return "unchanged"
         repo = work / "repo"
         repo.mkdir()
@@ -246,7 +284,8 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 if target.stat().st_size != size or sha256_file(target) != digest:
                     raise RepositoryError("APK changed during publication")
         on_phase("building_index")
-        generate(work, secret_dir, config, expected, allow_empty=True)
+        generate(work, secret_dir, config, expected, allow_empty=True, resolve_app_icons=True)
+        verify_app_icons(repo, report_missing=True)
         on_phase("publishing")
         snapshots = public / "snapshots"
         if snapshots.is_symlink():
@@ -260,6 +299,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             write_connection(candidate, helpers)
             if verify_current(candidate, data, apps, allow_empty=True) != expected:
                 raise RepositoryError("Exported snapshot differs from verified inventory")
+            verify_app_icons(candidate)
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
             # Flush the candidate before switching the public pointer.
@@ -279,6 +319,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             floor.update(high)
             atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": floor,
                                      "retired": sorted(set(floor) - set(high))})
+            # Mark only a successfully published snapshot; missing raster icons
+            # must not cause another publication on every unchanged cycle.
+            atomic_json(icon_marker, {"schema": ICON_SCHEMA, "snapshot": candidate.name})
             return "published"
         finally:
             link.unlink(missing_ok=True)

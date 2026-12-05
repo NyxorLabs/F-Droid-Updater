@@ -49,11 +49,12 @@ class LocalTransfer:
 
 
 class SignedFlow(unittest.TestCase):
-    def make_apk(self, root, key, code, package=PACKAGE):
+    def make_apk(self, root, key, code, package=PACKAGE, webp=False):
         work = root / f"build-{package}-{code}"
         work.mkdir()
         (work / "res" / "drawable").mkdir(parents=True)
-        Image.new("RGB", (48, 48), (35, 91, 135)).save(work / "res/drawable/icon.png")
+        Image.new("RGB", (48, 48), (35, 91, 135)).save(
+            work / ("res/drawable/icon.webp" if webp else "res/drawable/icon.png"))
         (work / "AndroidManifest.xml").write_text(f"""
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
  package="{package}" android:versionCode="{code}" android:versionName="1.0.{code}">
@@ -213,7 +214,7 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
                                             [app], client_for(2, originals[2])), "unchanged")
             self.assertEqual(exported.readlink(), old_link)
-            new_apk = self.make_apk(root, key, 4)
+            new_apk = self.make_apk(root, key, 4, webp=True)
             self.assertEqual(update_preview(legacy, secrets, private, public, preview_stage,
                                             [app], client_for(4, new_apk)), "published")
             old_link = exported.readlink()
@@ -424,6 +425,40 @@ class SignedFlow(unittest.TestCase):
             old_snapshot = managed_pointer.readlink()
             self.assertTrue(managed_cycle(paths, config, [app], client_for(4, new_apk)))
             self.assertNotEqual(managed_pointer.readlink(), old_snapshot)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            self.assertEqual(sha256_file(managed_pointer / f"{PACKAGE}_4.apk"), sha256_file(new_apk))
+            # The stock PNG filename lookup misses the WebP fixture.
+            from http.client import HTTPConnection
+            from threading import Thread
+            from wsgiref.simple_server import make_server
+            from updater.webapp import WebApp
+            import io
+            icons = read_object(managed_pointer / "index-v2.json")["packages"][PACKAGE]["metadata"]["icon"]
+            icon = next(iter(icons.values()))
+            self.assertTrue(icon["name"].startswith("/icons/"))
+            self.assertTrue(icon["name"].endswith(".png"))
+            with make_server("127.0.0.1", 0, WebApp(None, paths["public"], root)) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                    conn.request("GET", "/fdroid/repo" + icon["name"])
+                    response = conn.getresponse()
+                    payload = response.read()
+                    conn.close()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(len(payload), icon["size"])
+                    self.assertEqual(hashlib.sha256(payload).hexdigest(), icon["sha256"])
+                    with Image.open(io.BytesIO(payload)) as img:
+                        self.assertEqual(img.format, "PNG")
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+            # Upgrade a snapshot without an icon schema marker; no APK download.
+            (paths["state"] / "app-icon-schema.json").unlink()
+            before = managed_pointer.readlink()
+            self.assertTrue(managed_cycle(paths, config, [replace(app, enabled=False)], None))
+            self.assertNotEqual(managed_pointer.readlink(), before)
             self.assertEqual(sha256_file(managed_key), key_hash)
             self.assertEqual(sha256_file(managed_pointer / f"{PACKAGE}_4.apk"), sha256_file(new_apk))
             saved = managed_pointer.readlink()

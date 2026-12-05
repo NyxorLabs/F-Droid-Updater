@@ -33,3 +33,5 @@ a{color:var(--accent);overflow-wrap:anywhere}button,.button{font:inherit;display
 #qr-large{display:block;width:min(480px,100%,65vh);height:auto;aspect-ratio:1;margin:0 auto;background:white;padding:12px;border-radius:8px;image-rendering:pixelated}
 #qr-close{margin:12px 0 0}
 @media(max-width:540px){.app{padding:12px}.qr-zoom{justify-self:center}}
+
+.app-icon{object-fit:contain;background:var(--bg)}

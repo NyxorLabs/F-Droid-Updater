@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-alpha.15 (development)
+
+- Resolve shortened launcher resource paths from the verified APK resource table when the fdroidserver 2.4.2 extractor cannot find an icon. Normalize bounded PNG/WebP rasters, use the existing F-Droid signing pipeline, and verify signed icon size and hash before switching snapshots. XML-only icons remain optional; the catalogue shows a local placeholder.
+- Rebuild an existing managed snapshot once for the icon schema even when the APK inventory is unchanged, without replacing the signing key or re-downloading paused APKs.
+- Search GitHub, browse release history and add selected APKs without navigating away from the administration page; replace only the source workflow and focus the result. Preserve authentication, CSRF, release tickets, progress and ordinary form submission fallback.
+- Add resource-resolution, signed icon HTTP, one-time rebuild and discovery regression tests.
+
 ## 2.1.0-alpha.14.1 (development)
 
 - Derive the CI-built OCI image version label directly from VERSION; remove the stale hard-coded Dockerfile label that blocked alpha.14 publication.

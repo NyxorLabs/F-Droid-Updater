@@ -515,3 +515,22 @@ class AdminTests(unittest.TestCase):
         body = self.request()[2]
         self.assertNotIn('action="/admin/sources/save"', body)
         self.assertNotIn('action="/admin/sources/restore"', body)
+
+    def test_discovery_can_replace_only_source_workflow(self):
+        _, _, body = self.request()
+        self.assertIn('id="source-workflow" data-wizard="false"', body)
+        self.assertIn("new URLSearchParams(new FormData(form))", body)
+        self.assertIn("root.replaceWith(replacement)", body)
+        self.assertIn("target.scrollIntoView", body)
+        assets = [Asset(17, "app.apk", 1024, None, "", "v1", "example/app")]
+        with patch.object(self.app.github, "list_apks", return_value=assets):
+            code, _, body = self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "example/app"})
+        self.assertEqual(code, "200")
+        self.assertIn('id="source-workflow" data-wizard="true"', body)
+        self.assertIn('id="release-picker"', body)
+        with patch.object(self.app.github, "releases", return_value=[]):
+            code, _, body = self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "example/app", "release_channel": "fixed"})
+        self.assertEqual(code, "200")
+        self.assertIn('id="release-history"', body)

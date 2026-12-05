@@ -127,16 +127,17 @@ function option(value, label) {
 function renderApp(item, t) {
   const card = node("article", undefined, "app");
   const heading = node("div", undefined, "app-heading");
-  if (item.icon) {
-    const img = node("img", undefined, "app-icon");
-    img.alt = "";
-    img.width = 36;
-    img.height = 36;
-    img.loading = "lazy";
-    img.addEventListener("error", () => { img.hidden = true; }, {once: true});
-    img.src = item.icon;
-    heading.append(img);
-  }
+  const img = node("img", undefined, "app-icon");
+  img.alt = "";
+  img.width = 36;
+  img.height = 36;
+  img.loading = "lazy";
+  img.addEventListener("error", () => {
+    if (img.getAttribute("src") === "/assets/favicon.svg") img.hidden = true;
+    else img.src = "/assets/favicon.svg";
+  });
+  img.src = item.icon || "/assets/favicon.svg";
+  heading.append(img);
   const title = node("div", undefined, "app-title");
   title.append(node("h3", item.name), node("p", item.id, "package"));
   heading.append(title);
