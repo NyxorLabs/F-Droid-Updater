@@ -18,7 +18,7 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | WEB-001A | Resource-table icon fallback and signed icon HTTP validation | alpha.15 CI passed; PNG/WebP icons confirmed on TrueNAS |
 | ADMIN-004 | In-place APK discovery and result focus | alpha.15 CI and browser acceptance passed |
 | CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 user acceptance passed; XML-only icon follow-up |
-| WEB-001B | Confined static Android XML icon rendering | alpha.16 CI and TrueNAS acceptance pending |
+| WEB-001B | Confined static Android XML icon rendering | alpha.16 failed confined render integration; alpha.16.1 preload and diagnostic fix, CI pending |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 
 ## ADMIN-SEC-001 — Administration access isolation

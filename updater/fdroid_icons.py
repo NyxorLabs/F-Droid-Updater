@@ -87,6 +87,16 @@ def render_xml_icon(path, package, digest):
                                  "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
                 close_fds=True, timeout=12, check=False)
             if result.returncode:
+                # The worker emits no parser-derived error text. A fixed phase
+                # or signal number is enough to diagnose a confined failure.
+                phases = {10: "dependency initialization", 11: "confinement",
+                          12: "input verification", 13: "resource parsing",
+                          14: "drawable resolution", 15: "rendering",
+                          16: "output validation"}
+                level = logging.INFO if result.returncode in (12, 14, 15) else logging.WARNING
+                logging.log(level, "XML icon worker refused %s: %s (exit %d)",
+                            package, phases.get(result.returncode, "worker terminated"),
+                            result.returncode)
                 return None
             output.seek(0)
             pixels = output.read(size + 1)
@@ -98,7 +108,11 @@ def render_xml_icon(path, package, digest):
             out = io.BytesIO()
             image.save(out, "PNG")
             return out.getvalue()
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        logging.warning("XML icon worker timed out for %s", package)
+        return None
+    except (OSError, ValueError):
+        logging.warning("XML icon worker I/O failure for %s", package)
         return None
 
 

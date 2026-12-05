@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.16.1 (development)
+
+- Preload Android/ZIP codecs, lxml helpers and the required Pillow image decoders before activating the worker's filesystem restrictions. Avoid loading all optional Pillow plugins.
+- Report fixed worker failure phases and timeout/I/O outcomes without exposing parser-controlled text. Preserve seccomp, memory/CPU/file limits and the signed adaptive-icon integration gate.
+- Address the alpha.16 confined-render integration failure; the specific cause remains subject to the new CI diagnostics.
+
 ## 2.1.0-alpha.16 (development)
 
 - Add a static Android XML icon fallback based on the verified WEB-001B prototype: adaptive icons, square VectorDrawable, solid rectangular shapes and bounded resource resolution. Preserve the existing raster priority.

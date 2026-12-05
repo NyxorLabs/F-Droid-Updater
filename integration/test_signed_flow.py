@@ -117,8 +117,16 @@ class SignedFlow(unittest.TestCase):
                  "--probe", str(key)], stdin=subprocess.DEVNULL, capture_output=True,
                 env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, timeout=12)
             self.assertEqual((probe.returncode, probe.stdout), (0, b"PASS"))
-            png = fdroid_icons.render_xml_icon(apk, PACKAGE, digest)
-            self.assertIsNotNone(png, "Confined adaptive icon render failed")
+            # Keep the actual render assertion, including safe worker status
+            # in CI output if the confined process refuses the input.
+            import logging
+            previous = logging.root.level
+            logging.root.setLevel(logging.INFO)
+            try:
+                png = fdroid_icons.render_xml_icon(apk, PACKAGE, digest)
+            finally:
+                logging.root.setLevel(previous)
+            self.assertIsNotNone(png, "Confined adaptive icon render failed; see worker phase above")
             with Image.open(io.BytesIO(png)) as image:
                 self.assertEqual(image.size, (192, 192))
                 self.assertEqual(image.getpixel((96, 96)), (248, 251, 255, 255))
