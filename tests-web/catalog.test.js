@@ -71,3 +71,48 @@ test("transparent repository logo and white QR quiet zone have separate styles",
   assert.match(rule("#repo-qr"), /background:white/);
   assert.match(rule("#repo-qr"), /padding:6px/);
 });
+
+test("group ABI variants by versionName, retain historical versions and never guess ABI", () => {
+  const {apkLabel, STRINGS} = require("../web/repository.js");
+  const v = (code, versionName, nativecode, name, size=1048576) =>
+    ({manifest:{versionCode:code,versionName,nativecode},file:{name,size}});
+  const data = {packages:{"com.example.app":{
+    metadata:{name:"Example",icon:{"en-US":{name:"/icons-640/example.png",sha256:"a".repeat(64)}}},
+    versions:{
+      arm:v(24501,"2.4.5",["arm64-v8a"],"/arm.apk"),
+      x86:v(24502,"2.4.5",["x86"],"/x86.apk",2097152),
+      multi:v(24503,"2.4.5",["x86","arm64-v8a","x86"],"/multi.apk"),
+      old:v(24401,"2.4.4",["arm64-v8a"],"/old.apk"),
+      unknown:v(24301,"",undefined,"/unknown.apk"),
+      unknown2:v(24302,"",["bad/abi"],"/unknown2.apk"),
+      bad:v(99999,"bad",["x86"],"/../bad.apk")
+    }}}};
+  const item = catalog(data,"en")[0];
+  assert.equal(item.version,"2.4.5");
+  assert.equal(item.count,4);
+  assert.equal(item.variantCount,3);
+  assert.deepEqual(item.groups.map(g=>g.name),["2.4.5","2.4.4","24302","24301"]);
+  assert.deepEqual(item.groups[0].apks.map(a=>a.code),[24503,24502,24501]);
+  assert.deepEqual(item.groups[0].apks[0].abi,["arm64-v8a","x86"]);
+  assert.equal(item.groups[0].apks[1].size,2097152);
+  assert.equal(item.groups[0].apks[1].path,"/fdroid/repo/x86.apk");
+  assert.deepEqual(item.groups[2].apks[0].abi,[]);
+  assert.match(apkLabel(item.groups[2].apks[0],STRINGS.ru),/Архитектура не указана/);
+  assert.match(apkLabel(item.groups[0].apks[1],STRINGS.en),/x86 · 2.0 MiB/);
+  assert.equal(item.icon,"/fdroid/repo/icons-640/example.png?v="+"a".repeat(64));
+  data.packages["com.example.app"].metadata.icon="https://evil.invalid/icon.png";
+  assert.equal(catalog(data)[0].icon,null);
+});
+test("QR enlargement uses a native dialog and same-origin QR image", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname,"../web/index.html"),"utf8");
+  const js = fs.readFileSync(path.join(__dirname,"../web/repository.js"),"utf8");
+  const css = fs.readFileSync(path.join(__dirname,"../web/repository.css"),"utf8");
+  assert.match(html, /<button[^>]+id="qr-zoom"[^>]+aria-haspopup="dialog"/);
+  assert.match(html, /<dialog id="qr-dialog" aria-labelledby="qr-title">/);
+  assert.match(html, /id="qr-close"[^>]+autofocus/);
+  assert.ok(js.includes("qrLarge.src = qr.src"));
+  assert.ok(js.includes("qrDialog.showModal()"));
+  assert.ok(js.includes("qrDialog.close()"));
+  assert.ok(css.includes("#qr-large{"));
+});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.14 (development)
+
+- Compact public catalogue cards with local application icons when available and distinct counts for version names and APK variants in the latest displayed version.
+- Expand APK choices to select retained versions and explicitly select among variants using indexed ABI metadata, versionCode and file size; never infer missing architecture from a filename. Single-file apps retain a direct download.
+- Enlarge the existing repository QR code in a responsive keyboard-accessible native dialog. English and Russian; no external image sources or changes to signing, storage or update behavior.
+
 ## 2.1.0-alpha.13.3 (development)
 
 - Replace the technical source summary line with responsive cards showing repository name and link, Android package ID, configured update state, channel, APK variant count and retention per variant.

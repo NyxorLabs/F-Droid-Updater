@@ -32,7 +32,15 @@
             <button type="button" id="copy-link" data-i18n="copy">Копировать ссылку</button>
             <p id="copy-status" role="status"></p>
           </div>
-          <img id="repo-qr" width="160" height="160" alt="QR-код подключения к репозиторию" hidden>
+          <button type="button" class="qr-zoom" id="qr-zoom" hidden aria-haspopup="dialog">
+            <img id="repo-qr" width="160" height="160" alt="QR-код подключения к репозиторию" hidden>
+            <span data-i18n="zoomQr">Увеличить QR-код</span>
+          </button>
+          <dialog id="qr-dialog" aria-labelledby="qr-title">
+            <h2 id="qr-title" data-i18n="qr">QR-код подключения к репозиторию</h2>
+            <img id="qr-large" width="480" height="480" alt="">
+            <button type="button" id="qr-close" data-i18n="closeQr" autofocus>Закрыть</button>
+          </dialog>
         </div>
       </div>
       <p id="connect-status" role="status" data-i18n="loadingAddress">Загрузка адреса…</p>
