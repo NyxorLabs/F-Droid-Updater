@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 from updater.admin import Admin
-from updater.webapp import WebApp, AdminApp, admin_port, layout
+from updater.webapp import WebApp, AdminApp, admin_port, layout, persistent_mount, storage_directory
 
 
 class WebTests(unittest.TestCase):
@@ -130,3 +130,24 @@ class WebTests(unittest.TestCase):
         for value in ("0", "80", "8080", "65536", "abc", "-1", " 8081", "8081,8082"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 admin_port(value)
+
+
+    def test_storage_permission_diagnostic(self):
+        import os
+        from unittest.mock import patch
+        with patch("updater.webapp.os.access", return_value=False):
+            with self.assertRaisesRegex(ValueError, f"UID {os.geteuid()} GID {os.getegid()}"):
+                storage_directory(self.data)
+        with patch("updater.webapp.tempfile.NamedTemporaryFile", side_effect=PermissionError()):
+            with self.assertRaisesRegex(ValueError, "permission denied"):
+                storage_directory(self.data)
+
+    def test_persistent_mount_detection(self):
+        info = ("11 1 0:1 / / rw - overlay overlay rw\n"
+                "12 11 0:2 /dataset /data rw - zfs pool/data rw\n"
+                "13 11 0:3 / /tmp rw - tmpfs tmpfs rw\n")
+        self.assertTrue(persistent_mount("/data", info))
+        self.assertTrue(persistent_mount("/data/repository", info))
+        self.assertFalse(persistent_mount("/database", info))
+        self.assertFalse(persistent_mount("/tmp", info))
+        self.assertFalse(persistent_mount("/unmounted", info))

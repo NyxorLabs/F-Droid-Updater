@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import tempfile
 
 from .admin import Admin, MAX_BODY
 from .migration import APK_NAME, IMAGE_SUFFIX, LEGACY_HELPERS, PUBLIC_INDEX
@@ -29,11 +30,52 @@ def admin_port(value):
     return port
 
 
+def storage_directory(path, *, create=False):
+    """Report the failing path and effective UID/GID, without changing permissions."""
+    path = Path(path)
+    try:
+        if path.is_symlink():
+            raise ValueError(f"Unsafe storage symlink: {path}")
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
+        if not path.is_dir():
+            raise ValueError(f"Storage directory is missing: {path}")
+        if not os.access(path, os.R_OK | os.W_OK | os.X_OK):
+            raise PermissionError()
+        # Detect read-only mounts and ACL restrictions, not just mode bits.
+        with tempfile.NamedTemporaryFile(dir=path, prefix=".access-check-"):
+            pass
+    except OSError as exc:
+        reason = "permission denied or read-only storage" if isinstance(exc, PermissionError) or exc.errno == 30 else f"I/O error (errno {exc.errno})"
+        raise ValueError(f"Storage {path}: {reason}; running as UID {os.geteuid()} GID {os.getegid()}. "
+                         "Grant this user write access to the mounted dataset in TrueNAS or Docker.") from None
+
+
+def persistent_mount(path, mountinfo=None):
+    """Recognize bind mounts, named volumes and separately mounted ancestors."""
+    if mountinfo is None:
+        try:
+            mountinfo = Path("/proc/self/mountinfo").read_text()
+        except OSError:
+            return None
+    path = Path(path).resolve()
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if len(fields) < 6:
+            continue
+        target = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4]))
+        if target != Path("/") and (path == target or path.is_relative_to(target)):
+            # tmpfs is not a suitable persistent storage mount.
+            separator = fields.index("-") if "-" in fields else -1
+            if separator > 0 and fields[separator + 1] not in ("tmpfs", "ramfs"):
+                return True
+    return False
+
+
 def layout(data, repository=None):
     """Default to one persistent volume; allow a separate mount for bulk data."""
     data = Path(data)
-    if data.is_symlink() or not data.is_dir():
-        raise ValueError("Data storage must be a real directory")
+    storage_directory(data)
     data = data.resolve()
     repo = Path(repository) if repository is not None else data / "repository"
     if not repo.is_absolute() or repo.is_symlink():
@@ -43,16 +85,12 @@ def layout(data, repository=None):
         raise ValueError("Repository storage overlaps application data")
     if repository is not None and not repo.is_dir():
         raise ValueError("Explicit repository storage is missing")
-    repo.mkdir(mode=0o700, exist_ok=True)
+    storage_directory(repo, create=True)
     paths = {"config": data / "config", "bootstrap": data / "bootstrap", "state": data / "state",
              "public": repo / "public", "staging": repo / "staging", "work": repo / "work",
              "baseline": repo / "baseline"}
     for key, path in paths.items():
-        if path.is_symlink():
-            raise ValueError("Unsafe storage directory: " + key)
-        path.mkdir(mode=0o700, exist_ok=True)
-        if not path.is_dir() or not os.access(path, os.R_OK | os.W_OK | os.X_OK):
-            raise ValueError("Storage directory is not writable: " + key)
+        storage_directory(path, create=True)
     return paths
 
 
@@ -266,7 +304,12 @@ def run_web():
     import threading
 
     port = admin_port(os.environ.get("FDROID_ADMIN_PORT"))
-    paths = layout(os.environ.get("FDROID_DATA_DIR", "/data"), os.environ.get("FDROID_REPOSITORY_DIR") or None)
+    data = os.environ.get("FDROID_DATA_DIR", "/data")
+    paths = layout(data, os.environ.get("FDROID_REPOSITORY_DIR") or None)
+    print(f"Storage ready; UID={os.geteuid()} GID={os.getegid()}", flush=True)
+    for root in (Path(data).resolve(), paths["public"].parent):
+        if persistent_mount(root) is False:
+            print(f"WARNING: {root} has no detected persistent mount; data may be lost on container replacement.", flush=True)
     admin = Admin(paths["config"], paths["bootstrap"], os.environ.get("FDROID_ADMIN_USER", "admin"),
                   os.environ.get("FDROID_ADMIN_PASSWORD", ""), work=paths["work"])
     admin.isolated = port is not None

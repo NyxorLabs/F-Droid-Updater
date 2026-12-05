@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12.6 (development)
+
+- Support TrueNAS apps UID/GID 568:568 with a named non-root account and operator-provisioned writable persistent storage. Keep default image UID/GID 10001:10001 for compatibility.
+- Check storage access at startup and report failing directory and effective UID/GID. Warn when a persistent mount is not detected, without changing ownership or permissions.
+- Test real APK signing/publication under both users and container recreation with separate 568-owned mounts. Serialize main CI to avoid interrupting in-progress releases.
+
 ## 2.1.0-alpha.12.5 (development)
 
 - Report live authenticated update stages and individual APK download progress; refresh only the status panel without losing unsaved form edits.

@@ -5,7 +5,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     python3 python3-yaml python3-waitress ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \
-    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater \
+    && groupadd --gid 568 apps \
+    && useradd --uid 568 --gid 568 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin apps
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN install -d -o 10001 -g 10001 -m 0700 /staging /fdroid-test /state /bootstrap /config /data /data/repository
 RUN install -d -o 10001 -g 10001 -m 0700 /migration-private \
@@ -47,7 +49,7 @@ FROM base AS runtime
 LABEL org.opencontainers.image.source="https://github.com/NyxorLabs/F-Droid-Updater"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 LABEL org.opencontainers.image.title="F-Droid Updater"
-LABEL org.opencontainers.image.version="2.1.0-alpha.12.5"
+LABEL org.opencontainers.image.version="2.1.0-alpha.12.6"
 EXPOSE 8080
 ENTRYPOINT ["python3", "-m", "updater"]
 CMD ["web"]

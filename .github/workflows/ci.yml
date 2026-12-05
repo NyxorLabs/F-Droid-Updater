@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -90,6 +90,11 @@ jobs:
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
+            fdroid-updater-integration python3 -m unittest discover -s integration -v
+      - name: Real APK and signed repository integration as TrueNAS apps user
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --user 568:568 --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
             fdroid-updater-integration python3 -m unittest discover -s integration -v
       - name: Build runtime
         run: docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" --label org.opencontainers.image.revision="$GITHUB_SHA" --tag fdroid-updater:ci .
@@ -205,6 +210,62 @@ jobs:
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"b"*32); s.mkdir(parents=True); (s/"external.apk").write_bytes(b"external-storage"); (p/"current").symlink_to(s.relative_to(p))'
           sudo test -f "$work/bulk/public/snapshots/candidate-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/external.apk"
           test "$(curl -fsS "$base/fdroid/repo/external.apk")" = external-storage
+      - name: TrueNAS UID 568 with persistent storage
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          mkdir "$work/data" "$work/repository"
+          password=$(python3 -c 'import secrets; print("Aa1!"+secrets.token_urlsafe(24))')
+          echo "::add-mask::$password"
+          cleanup() {
+            docker logs fdroid-568-ci 2>&1 || true
+            docker rm -f fdroid-568-ci >/dev/null 2>&1 || true
+            sudo rm -rf "$work"
+          }
+          trap cleanup EXIT
+          sudo chmod 700 "$work/data" "$work/repository"
+          sudo chown 0:0 "$work/data"
+          # Non-root startup must fail with an actionable diagnostic.
+          if output=$(docker run --rm --network none --user 568:568 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e FDROID_ADMIN_PASSWORD="$password" -v "$work/data:/data" fdroid-updater:ci 2>&1); then
+            echo "Unwritable storage was accepted" >&2
+            exit 1
+          fi
+          grep -q 'UID 568 GID 568' <<< "$output"
+          grep -q 'Storage /data' <<< "$output"
+          sudo chown 568:568 "$work/data" "$work/repository"
+          start() {
+            docker run -d --name fdroid-568-ci --user 568:568 \
+              --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+              --tmpfs /tmp:mode=1777 -e FDROID_ADMIN_PASSWORD="$password" \
+              -e FDROID_ADMIN_PORT=8081 \
+              -p 127.0.0.1:18093:8080 -p 127.0.0.1:18094:8081 \
+              -v "$work/data:/data" -v "$work/repository:/data/repository" fdroid-updater:ci
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:18094/health; then return; fi
+              sleep 1
+            done
+            return 1
+          }
+          start
+          docker exec fdroid-568-ci python3 -c 'import os, pwd; assert os.getuid() == os.getgid() == 568; assert pwd.getpwuid(568).pw_uid == 568'
+          base=http://127.0.0.1:18094
+          curl -fsS -u "admin:$password" "$base/admin/" -o "$work/admin.html"
+          csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/admin.html" | sed -n '1p')
+          test "$(curl -sS -u "admin:$password" -o /dev/null -w '%{http_code}' \
+            --data-urlencode "csrf=$csrf" --data-urlencode "url=https://fdroid.example.org" \
+            --data-urlencode "name=TrueNAS UID 568" --data-urlencode "description=Persistence" \
+            --data-urlencode "interval=300" "$base/admin/settings")" = 303
+          docker exec fdroid-568-ci python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"c"*32); s.mkdir(parents=True); (s/"fixture.apk").write_bytes(b"568"); (p/"current").symlink_to(s.relative_to(p))'
+          docker rm -f fdroid-568-ci
+          start
+          curl -fsS -u "admin:$password" "$base/admin/" -o "$work/restarted.html"
+          grep -q 'TrueNAS UID 568' "$work/restarted.html"
+          test "$(curl -fsS http://127.0.0.1:18093/fdroid/repo/fixture.apk)" = 568
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18093/admin/)" = 404
+          sudo test -f "$work/data/config/settings.json"
+          sudo test -f "$work/repository/public/snapshots/candidate-cccccccccccccccccccccccccccccccc/fixture.apk"
       - name: Reject invalid or conflicting admin ports
         run: |
           set -euo pipefail

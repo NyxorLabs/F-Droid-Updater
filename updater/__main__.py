@@ -57,7 +57,11 @@ def main(argv=None):
             run_web()
             return 0
         except (ValueError, RepositoryError, OSError) as exc:
-            print(f"Web startup: {exc if not isinstance(exc, OSError) else 'I/O error'}", file=sys.stderr)
+            if isinstance(exc, OSError):
+                print(f"Web startup: I/O error (errno {exc.errno}); UID={os.geteuid()} GID={os.getegid()}. "
+                      "Check storage permissions and listener ports.", file=sys.stderr)
+            else:
+                print(f"Web startup: {exc}", file=sys.stderr)
             return 1
     if args.command == "admin":
         from .admin import run_admin
