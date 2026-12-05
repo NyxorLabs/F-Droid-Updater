@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.13.3 (development)
+
+- Replace the technical source summary line with responsive cards showing repository name and link, Android package ID, configured update state, channel, APK variant count and retention per variant.
+- Keep source settings and technical filters expandable, with distinct secondary and destructive actions. Preserve existing source configuration, permission checks and update behavior.
+
 ## 2.1.0-alpha.13.2 (development)
 
 - Clarify the release channel labels in English and Russian to explain that all releases include Alpha, Beta and RC. No change to release-selection logic or stored configuration.

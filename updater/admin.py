@@ -284,23 +284,41 @@ class Admin:
                     f'<label>{t("Release tag (fixed version only)")}<input name="release_tag" value="{e("release_tag")}" maxlength="128" placeholder="2.4.4"></label>'
                     f'<p class="note">{t("Changing the channel never downgrades a published APK.")}</p>'
                     f'<button type="submit">{t("Save changes" if app else "Add source")}</button></form>')
-        output = [f'<section><h2>{t("GitHub sources")} ({len(apps)})</h2>']
+        output = [f'<section class="sources-panel"><h2>{t("GitHub sources")} ({len(apps)})</h2>']
         if not apps:
             output.append(f'<p>{t("No applications configured.")}</p>')
+        output.append('<div class="source-list">')
         for app in apps:
-            label = escape(app.id + " · " + app.repository + (" · " + t("removed") if app.removed else " · " + t("paused") if not app.enabled else ""))
-            output.append(f'<details><summary>{label} · {len(app.patterns)} {t("APK variant(s)")}</summary>')
+            state = "removed" if app.removed else "enabled" if app.enabled else "paused"
+            state_label = {"removed": "Source removed", "enabled": "Updates enabled", "paused": "Updates paused"}[state]
+            name = escape(app.repository.split("/", 1)[1])
+            repo = escape(app.repository, quote=True)
+            channel = escape(self.channel_label(app.release_channel))
+            if app.release_channel == "fixed":
+                channel += " · " + escape(app.release_tag)
+            output.append(
+                '<article class="source-card">'
+                '<div class="source-heading"><div class="source-identity">'
+                f'<h3>{name}</h3><div class="source-package">{escape(app.id)}</div></div>'
+                f'<span class="source-state" data-state="{state}">{t(state_label)}</span></div>'
+                f'<a class="source-repo" href="https://github.com/{repo}/releases" target="_blank" rel="noopener noreferrer">{repo} ↗</a>'
+                '<dl class="source-meta">'
+                f'<div class="source-channel"><dt>{t("Update channel")}</dt><dd>{channel}</dd></div>'
+                f'<div><dt>{t("APK variants")}</dt><dd>{len(app.patterns)}</dd></div>'
+                f'<div><dt>{t("Versions per variant")}</dt><dd>{app.keep_versions}</dd></div>'
+                '</dl>'
+                f'<details class="source-settings"><summary>{t("Source settings")}</summary><div class="source-settings-body">')
             if app.extra_patterns:
-                output.append(f'<p>{t("Additional APK filters:")}</p><ul>' + "".join(
-                    f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul>")
+                output.append(f'<details class="source-filters"><summary>{t("Additional APK filters:")}</summary><ul>' + "".join(
+                    f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul></details>")
             if not locked or self.worker is not None:
                 output.append(form(app))
                 action = ("restore" if app.removed else "toggle") if locked else "delete"
                 button = ("Restore application" if app.removed else "Pause downloads" if app.enabled else "Resume downloads") if locked else "Remove source"
-                output.append(f'<form action="/admin/sources/{action}" method="post">'
+                output.append(f'<div class="source-actions"><form action="/admin/sources/{action}" method="post">'
                               f'<input type="hidden" name="csrf" value="{self.csrf}">'
                               f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
-                              f'<button type="submit">{t(button)}</button></form>')
+                              f'<button class="{"source-danger" if action == "delete" else "source-secondary"}" type="submit">{t(button)}</button></form></div>')
                 if locked and not app.removed:
                     output.append(f'<p>{t("Pausing keeps published APKs available.")}</p>')
                     output.append(f'<form action="/admin/sources/remove" method="post">'
@@ -308,10 +326,11 @@ class Admin:
                                   f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
                                   '<label><input style="width:auto" type="checkbox" name="confirm" value="yes" required>'
                                   f' {t("Remove this application and all its APK variants from the next public index.")}</label>'
-                                  f'<button type="submit">{t("Remove from repository")}</button></form>')
+                                  f'<button class="source-danger" type="submit">{t("Remove from repository")}</button></form>')
                 elif app.removed:
                     output.append(f'<p>{t("Removed from future publications. Signer and version history are retained for restoration.")}</p>')
-            output.append("</details>")
+            output.append("</div></details></article>")
+        output.append("</div>")
         if not locked or self.worker is not None:
             output.append(self.discovery_form() +
                           f'<details><summary>{t("Advanced: manual source")}</summary>' + form() + '</details>')
@@ -348,6 +367,34 @@ button:hover:not(:disabled){{background:#286337}}button:active:not(:disabled){{t
 button:focus-visible,a:focus-visible{{outline:2px solid #6abf78;outline-offset:3px}}
 button:disabled,fieldset:disabled button{{cursor:not-allowed;opacity:.65}}
 summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
+.source-list{{display:grid;gap:12px}}
+.source-card{{border:1px solid #8886;border-radius:10px;padding:14px;min-width:0;background:#8881;overflow-wrap:anywhere}}
+.source-heading{{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}}
+.source-identity{{min-width:0;flex:1 1 190px}}
+.source-identity h3{{margin:0 0 4px;font-size:1.12rem;line-height:1.3}}
+.source-package,.source-repo{{font-size:.84rem;opacity:.82}}
+.source-repo{{display:inline-block;margin-top:8px;text-underline-offset:3px}}
+.source-state{{font-size:.78rem;border:1px solid #8888;border-radius:999px;padding:4px 9px;white-space:normal}}
+.source-state[data-state=enabled]{{background:#357c4520;border-color:#357c4580}}
+.source-state[data-state=paused]{{background:#a8791720;border-color:#a8791780}}
+.source-state[data-state=removed]{{background:#bd4d4d20;border-color:#bd4d4d80}}
+.source-meta{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:12px 0}}
+.source-channel{{grid-column:1/-1}}
+.source-meta dt{{font-size:.78rem;opacity:.75;margin-bottom:3px}}
+.source-meta dd{{margin:0;font-size:.9rem;font-weight:550}}
+.source-settings{{border-top:1px solid #8885;margin-top:10px}}
+.source-settings>summary{{padding:11px 2px 0;font-size:.9rem;font-weight:600}}
+.source-settings>summary:focus-visible,.source-filters>summary:focus-visible{{outline:2px solid #6abf78;outline-offset:3px}}
+.source-settings[open]>summary{{padding-bottom:10px}}
+.source-settings-body{{border-top:1px solid #8883;padding-top:4px}}
+.source-filters{{margin-top:12px;font-size:.85rem}}
+.source-filters ul{{padding-inline-start:20px;overflow-wrap:anywhere}}
+.source-actions{{margin-top:14px;padding-top:4px;border-top:1px solid #8885}}
+button.source-secondary{{background:transparent;color:inherit;border:1px solid #8888}}
+button.source-secondary:hover:not(:disabled){{background:#8882}}
+button.source-danger{{background:transparent;color:inherit;border:1px solid #bd4d4d}}
+button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
+@media(max-width:480px){{main{{padding:18px 10px}}section{{padding:14px}}.source-card{{padding:12px}}.source-identity{{flex-basis:100%}}.source-meta{{gap:8px 10px}}.source-settings button{{width:100%}}}}
 .error{{border:1px solid #bd4d4d;border-radius:8px;padding:12px;color:inherit;background:#bd4d4d22;overflow-wrap:anywhere}}
 .busy{{display:flex;align-items:center;gap:10px}}
 .busy::before{{content:"";width:14px;height:14px;flex-shrink:0;border:2px solid #888;border-top-color:#6abf78;border-radius:50%;animation:spin .85s linear infinite}}

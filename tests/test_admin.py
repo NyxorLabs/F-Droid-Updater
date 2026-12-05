@@ -466,3 +466,52 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(code, "200")
             self.assertIn(f'<option value="all">{all_label}</option>', body)
             self.assertIn(f'<option value="prerelease">{pre_label}</option>', body)
+
+
+    def test_source_cards_show_identity_channel_counts_and_settings(self):
+        from dataclasses import replace
+        self.assertEqual(self.source_save(id="com.v2ray.ang.fdroid", repository="2dust/v2rayNG",
+                                          release_channel="all", keep_versions="5")[0], "303")
+        app, = self.app.sources.read()
+        self.app.sources.write([replace(app, extra_patterns=("arm64", "x86", "x86_64", "arm"))])
+        code, _, body = self.request(headers={"HTTP_ACCEPT_LANGUAGE": "ru"})
+        self.assertEqual(code, "200")
+        self.assertIn('<article class="source-card">', body)
+        self.assertIn("<h3>v2rayNG</h3>", body)
+        self.assertIn('<div class="source-package">com.v2ray.ang.fdroid</div>', body)
+        self.assertIn('href="https://github.com/2dust/v2rayNG/releases"', body)
+        self.assertIn('data-state="enabled">Обновления включены', body)
+        self.assertIn("<dd>Все релизы (Stable, Alpha, Beta, RC и другие)</dd>", body)
+        self.assertIn("<dt>Варианты APK</dt><dd>5</dd>", body)
+        self.assertIn("<dt>Версий на вариант</dt><dd>5</dd>", body)
+        self.assertIn('<details class="source-settings"><summary>Настройки источника</summary>', body)
+        self.assertIn('action="/admin/sources/save"', body)
+        self.assertIn('action="/admin/sources/delete"', body)
+        self.assertNotIn("<summary>com.v2ray.ang.fdroid ·", body)
+
+    def test_source_card_states_fixed_tag_and_locked_actions(self):
+        from dataclasses import replace
+        from updater.managed import Worker
+        self.assertEqual(self.source_save(release_channel="fixed", release_tag="v2.4.4")[0], "303")
+        app, = self.app.sources.read()
+        self.app.sources.write([replace(app, enabled=False)])
+        state = self.config.parent / "state"
+        state.mkdir()
+        self.app.worker = Worker(self.app, {"bootstrap": self.bootstrap, "state": state})
+        (self.bootstrap / "initialized").mkdir()
+        code, _, body = self.request()
+        self.assertEqual(code, "200")
+        self.assertIn('data-state="paused">Updates paused', body)
+        self.assertIn("<dd>Fixed release · v2.4.4</dd>", body)
+        self.assertIn('action="/admin/sources/toggle"', body)
+        self.assertIn('action="/admin/sources/remove"', body)
+        self.assertNotIn('action="/admin/sources/delete"', body)
+        self.app.sources.write([replace(app, enabled=False, removed=True)])
+        body = self.request()[2]
+        self.assertIn('data-state="removed">Source removed', body)
+        self.assertIn('action="/admin/sources/restore"', body)
+        self.assertNotIn('action="/admin/sources/remove"', body)
+        self.app.worker = None
+        body = self.request()[2]
+        self.assertNotIn('action="/admin/sources/save"', body)
+        self.assertNotIn('action="/admin/sources/restore"', body)

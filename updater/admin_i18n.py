@@ -4,6 +4,12 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Source removed": "Удалён",
+    "Updates enabled": "Обновления включены",
+    "Updates paused": "Обновления приостановлены",
+    "APK variants": "Варианты APK",
+    "Versions per variant": "Версий на вариант",
+    "Source settings": "Настройки источника",
     "All releases (Stable, Alpha, Beta, RC and others)": "Все релизы (Stable, Alpha, Beta, RC и другие)",
     "Select which releases to use for automatic updates. APKs are shown from the newest release in the chosen channel. Fixed release opens the history instead.": "Выберите, какие релизы использовать для автоматического обновления. Будут показаны APK актуального релиза выбранного канала. Для конкретной версии откроется история релизов.",
     "Update channel changed; select APKs again": "Канал обновлений изменился. Выберите APK заново.",
