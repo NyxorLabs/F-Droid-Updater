@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.14.1 (development)
+
+- Derive the CI-built OCI image version label directly from VERSION; remove the stale hard-coded Dockerfile label that blocked alpha.14 publication.
+- Validate runtime image version and revision immediately after building, and report exact metadata mismatches during publication. Preserve all tested-image identity and publication checks.
+- No application or data layout changes from alpha.14.
+
 ## 2.1.0-alpha.14 (development)
 
 - Compact public catalogue cards with local application icons when available and distinct counts for version names and APK variants in the latest displayed version.

@@ -109,7 +109,25 @@ jobs:
               fdroid-updater-integration python3 -m updater.runtime --exec python3 -m unittest discover -s integration -v
           done
       - name: Build runtime
-        run: docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" --label org.opencontainers.image.revision="$GITHUB_SHA" --tag fdroid-updater:ci .
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$(cat VERSION)" \
+            --tag fdroid-updater:ci .
+      - name: Verify runtime image metadata before testing
+        run: |
+          set -euo pipefail
+          actual_version=$(docker image inspect fdroid-updater:ci --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+          actual_revision=$(docker image inspect fdroid-updater:ci --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          if [[ "$actual_version" != "$(cat VERSION)" ]]; then
+            echo "::error::Image version mismatch: expected $(cat VERSION), got $actual_version"
+            exit 1
+          fi
+          if [[ "$actual_revision" != "$GITHUB_SHA" ]]; then
+            echo "::error::Image revision mismatch: expected $GITHUB_SHA, got $actual_revision"
+            exit 1
+          fi
       - name: Smoke test isolated runtime
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -437,9 +455,15 @@ jobs:
           (cd candidate && sha256sum --check image.tar.gz.sha256)
           docker load --input candidate/image.tar.gz
           image="ghcr.io/nyxorlabs/f-droid-updater:$(cat VERSION)"
-          test "$(docker image inspect "$image" --format '{{.Id}}')" = "$(cat candidate/image-id.txt)"
-          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
-          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$(cat VERSION)"
+          check_equal() {
+            if [[ "$2" != "$3" ]]; then
+              echo "::error::$1 mismatch: expected $3, got $2"
+              exit 1
+            fi
+          }
+          check_equal "Image ID" "$(docker image inspect "$image" --format '{{.Id}}')" "$(cat candidate/image-id.txt)"
+          check_equal "Image revision" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" "$GITHUB_SHA"
+          check_equal "Image version" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" "$(cat VERSION)"
       - name: Publish exact corresponding source materials before the image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
