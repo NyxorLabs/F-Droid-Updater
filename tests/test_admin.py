@@ -399,7 +399,7 @@ class AdminTests(unittest.TestCase):
         with patch.object(self.app.github, "list_apks", return_value=assets) as lookup:
             code, _, body = self.request("/admin/discover", "POST", values=dict(form, tag="2.4.4"))
             self.assertEqual(code, "200")
-            self.assertIn('value="fixed" selected', body)
+            self.assertIn('name="release_channel" value="fixed"', body)
             lookup.assert_called_once_with("example/app", "2.4.4")
         ticket, = self.app.discovery
         app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
@@ -419,3 +419,39 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.source_save(release_channel="prerelease")[0], "303")
         self.assertEqual(self.source_save(original="org.example.app", keep_versions="5")[0], "303")
         self.assertEqual(self.app.sources.read()[0].release_channel, "prerelease")
+
+
+    def test_channel_first_discovery_form_and_automatic_selection(self):
+        code, _, body = self.request()
+        self.assertEqual(code, "200")
+        self.assertIn('id="source-discovery"', body)
+        self.assertIn('value="stable" selected', body)
+        self.assertIn('value="all"', body)
+        self.assertNotIn('name="page" value="1"', body)
+        form = {"csrf": self.app.csrf, "repository": "https://github.com/example/app/releases"}
+        assets = [Asset(17, "app-2.4.4.apk", 1024, None, "", "2.4.4", "example/app")]
+        for channel in ("all", "prerelease"):
+            with patch.object(self.app.github, "list_apks", return_value=assets) as lookup:
+                code, _, body = self.request("/admin/discover", "POST", values=dict(form, release_channel=channel))
+                self.assertEqual(code, "200")
+                self.assertIn("app-2.4.4.apk", body)
+                self.assertIn(f'name="release_channel" value="{channel}"', body)
+                lookup.assert_called_once_with("example/app", channel=channel)
+        ticket = next(reversed(self.app.discovery))
+        add = {"csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3"}
+        app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
+        with patch("updater.admin.inspect_selected", return_value=[app]) as inspect:
+            self.assertEqual(self.request("/admin/discover/add", "POST", values=dict(add, release_channel="stable"))[0], "400")
+            inspect.assert_not_called()
+            self.assertEqual(self.request("/admin/discover/add", "POST", values=dict(add, release_channel="prerelease"))[0], "303")
+        saved = self.app.sources.read()[0]
+        self.assertEqual((saved.release_channel, saved.release_tag), ("prerelease", ""))
+
+    def test_fixed_channel_opens_optional_history(self):
+        form = {"csrf": self.app.csrf, "repository": "example/app", "release_channel": "fixed"}
+        with patch.object(self.app.github, "releases", return_value=[]) as lookup:
+            code, _, body = self.request("/admin/discover", "POST", values=form)
+            self.assertEqual(code, "200")
+            self.assertIn("Release history", body)
+            lookup.assert_called_once_with("example/app", 1)
+        self.assertEqual(self.request("/admin/discover", "POST", values=dict(form, page="1"))[0], "400")

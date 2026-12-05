@@ -4,6 +4,9 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Stable releases and pre-releases": "Стабильные релизы + Pre-release",
+    "Select which releases to use for automatic updates. APKs are shown from the newest release in the chosen channel. Fixed release opens the history instead.": "Выберите, какие релизы использовать для автоматического обновления. Будут показаны APK актуального релиза выбранного канала. Для конкретной версии откроется история релизов.",
+    "Update channel changed; select APKs again": "Канал обновлений изменился. Выберите APK заново.",
     "Stable releases only": "Только стабильные релизы",
     "Pre-releases only": "Только предварительные релизы",
     "All published releases": "Все опубликованные релизы",

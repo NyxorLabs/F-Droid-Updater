@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.13.1 (development)
+
+- Choose the update channel alongside the repository URL, before listing APKs. Stable and pre-release channels go directly to the applicable release; only fixed-version mode opens release history.
+- Use identical release-selection logic for discovery and scheduled updates; bind the selected channel to the server-side APK selection ticket.
+- Preserve the repository URL and channel when discovery fails. Existing configurations and storage are unchanged.
+
 ## 2.1.0-alpha.13 (development)
 
 - Browse published GitHub release history with pagination, tag, date and stable/pre-release labels before choosing APK variants.

@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .selection import select_asset, release_allowed
+from .selection import select_asset, release_matches
 from .config import TAG_PATTERN, validate_release_policy
 
 MAX_APK_BYTES = 2 * 1024**3
@@ -138,17 +138,20 @@ class GitHub:
         return releases
 
     def source_release(self, app):
-        validate_release_policy(app.release_channel, app.release_tag)
-        if app.release_channel == "stable":
-            return self.release(app.repository)
-        if app.release_channel == "fixed":
-            return self.release(app.repository, app.release_tag)
+        return self.release_for_channel(app.repository, app.release_channel, app.release_tag)
+
+    def release_for_channel(self, repository, channel, tag=""):
+        validate_release_policy(channel, tag)
+        if channel == "stable":
+            return self.release(repository)
+        if channel == "fixed":
+            return self.release(repository, tag)
         # GitHub's published release list order, not lexicographic tag order.
         # Bound automatic scans; never silently switch to a different channel.
         for page in range(1, 21):
-            items = self.releases(app.repository, page)
+            items = self.releases(repository, page)
             for item in items:
-                if release_allowed(app, item):
+                if release_matches(channel, tag, item):
                     return item
             if len(items) < 20:
                 break
@@ -185,12 +188,13 @@ class GitHub:
         return Asset(asset_id, name, size, digest[7:].lower() if digest else None,
                      url, tag, repository)
 
-    def list_apks(self, repository, tag=None):
-        release = self.release(repository) if tag is None else self.release(repository, tag)
-        if (release.get("draft") is not False or type(release.get("prerelease")) is not bool
-                or (tag is None and release["prerelease"])):
-            raise TransferError("Only published releases are supported" if tag is not None
-                                else "Only stable published releases are supported")
+    def list_apks(self, repository, tag=None, *, channel="stable"):
+        if tag is not None:
+            channel = "fixed"
+        release = self.release_for_channel(repository, channel, tag or "")
+        if not release_matches(channel, tag or "", release):
+            raise TransferError("Only stable published releases are supported" if channel == "stable"
+                                else "Release does not match the configured channel or tag")
         items = release.get("assets")
         if not isinstance(items, list):
             raise TransferError("Release has no asset list")

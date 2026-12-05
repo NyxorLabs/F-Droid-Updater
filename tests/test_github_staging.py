@@ -208,3 +208,15 @@ class ReleaseChannelTests(unittest.TestCase):
         with self.assertRaisesRegex(TransferError, "No published release"):
             client(Opener(Response(json.dumps([self.item("v2.3")]).encode()))).latest(
                 replace(APP, release_channel="prerelease"))
+
+
+    def test_discovery_uses_same_automatic_channel_as_updates(self):
+        items = [self.item("v2.4", pre=True), self.item("v2.3")]
+        for channel in ("all", "prerelease"):
+            api = Opener(Response(json.dumps(items).encode()))
+            assets = client(api).list_apks(APP.repository, channel=channel)
+            self.assertEqual(assets[0].tag, "v2.4")
+            self.assertIn("per_page=20&page=1", api.requests[0].full_url)
+        api = Opener(Response(json.dumps(items[-1]).encode()))
+        self.assertEqual(client(api).list_apks(APP.repository)[0].tag, "v2.3")
+        self.assertTrue(api.requests[0].full_url.endswith("/latest"))

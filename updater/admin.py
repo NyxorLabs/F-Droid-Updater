@@ -239,11 +239,26 @@ class Admin:
         start(status, headers + list(extra))
         return [payload]
 
+    def channel_label(self, channel):
+        labels = {"stable": "Stable releases only", "prerelease": "Pre-releases only",
+                  "all": "Stable releases and pre-releases", "fixed": "Fixed release"}
+        return t(labels[channel])
+
     def channel_select(self, channel="stable"):
-        labels = ("Stable releases only", "Pre-releases only", "All published releases", "Fixed release")
-        options = "".join(f'<option value="{value}"{" selected" if value == channel else ""}>{t(label)}</option>'
-                          for value, label in zip(RELEASE_CHANNELS, labels))
+        options = "".join(f'<option value="{value}"{" selected" if value == channel else ""}>{self.channel_label(value)}</option>'
+                          for value in ("stable", "all", "prerelease", "fixed"))
         return f'<label>{t("Update channel")}<select name="release_channel">{options}</select></label>'
+
+    def discovery_form(self, repository="", channel="stable", problem=""):
+        alert = f'<p class="error" role="alert">{escape(problem)}</p>' if problem else ""
+        return (f'<section id="source-discovery"><h3>{t("Add application")}</h3>{alert}'
+                '<form action="/admin/discover" method="post">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<label>{t("GitHub URL")}<input name="repository" required maxlength="256" '
+                f'value="{escape(repository, quote=True)}" placeholder="https://github.com/owner/app/releases"></label>'
+                f'{self.channel_select(channel)}'
+                f'<p class="note">{t("Select which releases to use for automatic updates. APKs are shown from the newest release in the chosen channel. Fixed release opens the history instead.")}</p>'
+                f'<button type="submit">{t("Find APKs")}</button></form></section>')
 
     def source_panel(self, apps, locked):
         def form(app=None):
@@ -298,11 +313,7 @@ class Admin:
                     output.append(f'<p>{t("Removed from future publications. Signer and version history are retained for restoration.")}</p>')
             output.append("</details>")
         if not locked or self.worker is not None:
-            output.append(f'<h3>{t("Add application")}</h3><form action="/admin/discover" method="post">'
-                          f'<input type="hidden" name="csrf" value="{self.csrf}">'
-                          f'<label>{t("GitHub URL")}<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
-                          '<input type="hidden" name="page" value="1">'
-                          f'<button type="submit">{t("Find releases")}</button></form>'
+            output.append(self.discovery_form() +
                           f'<details><summary>{t("Advanced: manual source")}</summary>' + form() + '</details>')
         output.append(f'<p class="note">{t("Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import in the browser is pending.")}</p></section>')
         return "".join(output)
@@ -403,7 +414,8 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
                 '<form action="/admin/discover/add" method="post">'
                 f'<input type="hidden" name="csrf" value="{self.csrf}">'
                 f'<input type="hidden" name="ticket" value="{ticket}">{options}'
-                f'{self.channel_select(channel)}'
+                f'<input type="hidden" name="release_channel" value="{channel}">'
+                f'<p>{t("Update channel")}: <strong>{self.channel_label(channel)}</strong></p>'
                 f'<p class="note">{t("Fixed release follows the selected tag. Automatic channels follow new releases; published APKs are never downgraded.")}</p>'
                 f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="{keep}" required></label>'
                 f'<p>{t("Adding trusts the verified certificate of the first APK (TOFU). Use only GitHub sources you trust.")}</p><button>{t("Add application")}</button></form>'
@@ -424,16 +436,24 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
                 current, apps = self.read(), self.sources.read()
             if path == "/admin/discover":
                 repo = normalize_repository(form["repository"][0])
-                if "page" in form:
-                    page = form["page"][0]
+                channel = form.get("release_channel", ["stable"])[0]
+                if channel not in RELEASE_CHANNELS:
+                    raise ConfigError("Invalid release channel")
+                if "page" in form or channel == "fixed":
+                    page = form.get("page", ["1"])[0]
                     if not re.fullmatch(r"[0-9]{1,5}", page) or not 1 <= int(page) <= 10000:
                         raise ConfigError("Invalid release page")
                     releases = self.github.releases(repo, int(page))
                     wizard = self.release_history(repo, int(page), releases)
                     return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
                 tag = form["tag"][0] if "tag" in form else None
-                assets = self.github.list_apks(repo, tag) if tag is not None else self.github.list_apks(repo)
-                channel = "fixed" if tag is not None else "stable"
+                if tag is not None:
+                    channel = "fixed"
+                    assets = self.github.list_apks(repo, tag)
+                elif channel == "stable":
+                    assets = self.github.list_apks(repo)
+                else:
+                    assets = self.github.list_apks(repo, channel=channel)
                 ticket = secrets.token_urlsafe(24)
                 now = time.monotonic()
                 self.discovery = {k: v for k, v in self.discovery.items() if now - v[0] < 900}
@@ -445,7 +465,9 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
             record = self.discovery.get(form["ticket"][0])
             if not record or time.monotonic() - record[0] >= 900:
                 raise ConfigError("Release selection expired; search again")
-            channel = form.get("release_channel", [record[2]])[0]
+            channel = record[2]
+            if form.get("release_channel", [channel])[0] != channel:
+                raise ConfigError("Update channel changed; select APKs again")
             tag = record[1][0].tag if channel == "fixed" else ""
             validate_release_policy(channel, tag)
             raw_ids = form.get("asset", [])
@@ -478,6 +500,10 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
                 ticket = form["ticket"][0]
                 self.discovery[ticket] = (time.monotonic(), record[1], record[2])
                 wizard = self.release_picker(ticket, record[1], selected, keep, problem, channel=channel)
+                return self.respond(start, "400 Bad Request", self.page(current, apps=apps, wizard=wizard))
+            if path == "/admin/discover":
+                wizard = self.discovery_form(form["repository"][0],
+                                             channel if channel in RELEASE_CHANNELS else "stable", error(str(exc)))
                 return self.respond(start, "400 Bad Request", self.page(current, apps=apps, wizard=wizard))
             return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
         except OSError:
@@ -599,12 +625,12 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
                             max_num_fields=16, encoding="utf-8", errors="strict")
             expected = (set(FIELDS) if path == "/admin/settings" else
                         set(SOURCE_FIELDS) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
-                        {"repository"} | ({"page", "tag"} & set(form)) if path == "/admin/discover" else
+                        {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
                         set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
                 raise ValueError()
-            if path == "/admin/discover" and {"page", "tag"} <= set(form):
+            if path == "/admin/discover" and len({"page", "tag", "release_channel"} & set(form)) > 1:
                 raise ValueError()
             if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
                 raise ValueError()
