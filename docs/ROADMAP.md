@@ -20,8 +20,8 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 client acceptance passed; alpha.16.1 original XML icon confirmed in client |
 | WEB-001B | Confined static Android XML icon rendering | alpha.16.1 CI passed; user acceptance 6/6 including Lagrange in web and F-Droid |
 | SEC-001 | Release security review and dependency scan | alpha.16.1 CI gate passed; residual dependency findings documented; RC scan and explicit release risk review pending |
-| DOCS-001 | Current single-container installation and bilingual README | rc.1 documentation updated; acceptance pending |
-| RELEASE-002 | 2.1.0 stable | rc.1 CI and final TrueNAS acceptance pending; no latest promotion |
+| DOCS-001 | Current single-container installation and bilingual README | rc.1.1 documentation updated; acceptance pending |
+| RELEASE-002 | 2.1.0 stable | rc.1 CI stopped with SIGPIPE during UID/GID log check; rc.1.1 CI and final TrueNAS acceptance pending; no latest promotion |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 
 ## ADMIN-SEC-001 — Administration access isolation

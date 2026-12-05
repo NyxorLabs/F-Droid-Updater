@@ -165,7 +165,8 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/index.html")" = 404
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; p=Path("/data/repository/public"); s=p/"snapshots"/("candidate-"+"a"*32); s.mkdir(parents=True); (s/"fixture.apk").write_bytes(b"0123456789"); (p/"current").symlink_to(s.relative_to(p))'
           test "$(curl -fsS -H 'Range: bytes=2-5' "$base/fdroid/repo/fixture.apk")" = 2345
-          curl -fsSI "$base/fdroid/repo/fixture.apk" | grep -iq '^Content-Length: 10'
+          curl -fsSI "$base/fdroid/repo/fixture.apk" -o "$work/fixture.headers"
+          grep -iq '^Content-Length: 10' "$work/fixture.headers"
           auth="admin:$CI_ADMIN_PASSWORD"
           curl -fsS -u "$auth" "$base/admin/" -o "$work/admin.html"
           grep -q 'Not configured' "$work/admin.html"
@@ -173,7 +174,8 @@ jobs:
           grep -q 'Настройки репозитория' "$work/admin-ru.html"
           grep -q 'Найти APK' "$work/admin-ru.html"
           curl -fsS -u "$auth" -c "$work/lang.cookies" "$base/admin/?lang=ru" -o /dev/null
-          curl -fsS -u "$auth" -b "$work/lang.cookies" "$base/admin/" | grep -q 'Настройки репозитория'
+          curl -fsS -u "$auth" -b "$work/lang.cookies" "$base/admin/" -o "$work/admin-cookie.html"
+          grep -q 'Настройки репозитория' "$work/admin-cookie.html"
           csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/admin.html" | sed -n '1p')
           test -n "$csrf"
           test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' \
@@ -333,7 +335,10 @@ jobs:
           for identity in 10001:10001 568:568 568:3000 1000:1000 12345:23456; do
             start
             save_settings
-            docker logs fdroid-uid-ci 2>&1 | grep -q 'WARNING:'
+            # Capture complete logs before checking: grep -q can close a pipe
+            # early and trigger a false SIGPIPE failure under pipefail.
+            docker logs fdroid-uid-ci > "$work/container.log" 2>&1
+            grep -q 'WARNING:' "$work/container.log"
             docker restart fdroid-uid-ci
             wait_http
             curl -fsS -u "admin:$password" "$base/admin/" -o "$work/restarted.html"
@@ -341,7 +346,10 @@ jobs:
             docker rm -f fdroid-uid-ci
             start --read-only --tmpfs /tmp:mode=1777
             save_settings
-            docker logs fdroid-uid-ci 2>&1 | grep -q 'WARNING:'
+            # Capture complete logs before checking: grep -q can close a pipe
+            # early and trigger a false SIGPIPE failure under pipefail.
+            docker logs fdroid-uid-ci > "$work/container.log" 2>&1
+            grep -q 'WARNING:' "$work/container.log"
             docker rm -f fdroid-uid-ci
           done
           identity=12345:23456

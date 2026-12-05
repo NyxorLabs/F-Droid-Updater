@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-rc.1.1 (release candidate)
+
+- Avoid false SIGPIPE failures in CI by saving Docker logs and HTTP response bodies/headers before matching with grep -q.
+- Keep pipefail enabled, preserve the original assertions, and require successful producer exit statuses. No application or data layout changes.
+- RC.1 stopped before publication. RC.1.1 must pass the complete CI workflow and final TrueNAS integrity acceptance before stable promotion.
+
 ## 2.1.0-rc.1 (release candidate)
 
 - Record successful alpha.16.1 user acceptance of static XML icons, existing raster icons, source/settings persistence and repeated updates on TrueNAS; real F-Droid install/update and discovery acceptance remain passed.
