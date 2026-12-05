@@ -4,6 +4,8 @@ import logging
 from pathlib import Path
 import re
 import sys
+import subprocess
+import tempfile
 import zipfile
 
 from PIL import Image
@@ -69,6 +71,37 @@ def resolved_rasters(apk, archive):
     return {density: item[2] for density, item in selected.items()}
 
 
+def render_xml_icon(path, package, digest):
+    """Render in a bounded child; fail closed if confinement is unavailable."""
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    if not isinstance(package, str) or not re.fullmatch(r"[A-Za-z0-9_.]+", package):
+        return None
+    size = 192 * 192 * 4
+    try:
+        with open(path, "rb") as source, tempfile.TemporaryFile() as output:
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", str(Path(__file__).with_name("icon_worker.py")),
+                 package, digest], stdin=source, stdout=output, stderr=subprocess.DEVNULL,
+                cwd="/tmp", env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+                                 "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"},
+                close_fds=True, timeout=12, check=False)
+            if result.returncode:
+                return None
+            output.seek(0)
+            pixels = output.read(size + 1)
+        if len(pixels) != size:
+            return None
+        # The child returns fixed-size raw pixels, not a compressed image.
+        # Avoid decoding an untrusted child-generated PNG in the parent.
+        with Image.frombytes("RGBA", (192, 192), pixels) as image:
+            out = io.BytesIO()
+            image.save(out, "PNG")
+            return out.getvalue()
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
 def install_compatibility(update, common):
     """Extend the stock extractor in this subprocess only, before signing."""
     supported = getattr(update, "screen_densities", ())
@@ -85,8 +118,13 @@ def install_compatibility(update, common):
             parsed = common.get_androguard_APK(archive.filename)
             images = resolved_rasters(parsed, archive)
         except Exception:
-            # Unsupported XML or invalid optional resources do not block APKs.
-            return missing
+            images = {}
+        if not images and "640" in missing:
+            png = render_xml_icon(archive.filename, apk.get("packageName"), apk.get("hash"))
+            if png is not None:
+                images = {"640": png}
+            else:
+                logging.info("No supported APK icon for %s", apk.get("packageName", "?"))
         for density, png in images.items():
             if density not in missing:
                 continue

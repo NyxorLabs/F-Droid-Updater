@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-alpha.16 (development)
+
+- Add a static Android XML icon fallback based on the verified WEB-001B prototype: adaptive icons, square VectorDrawable, solid rectangular shapes and bounded resource resolution. Preserve the existing raster priority.
+- Run the new XML parser/renderer in a separate, resource-bounded subprocess with a fail-closed Linux seccomp allowlist, no inherited secrets, only a read-only APK and a bounded raw pixel result. Unsupported resources or unavailable isolation leave the icon absent.
+- Advance the icon schema so existing snapshots are rebuilt and signed using the existing identity, even with no new APKs.
+- Add a real signed adaptive-icon fixture, sandbox denial checks, image color checks and HTTP/hash verification. No change to APK signatures or admin settings.
+
 ## 2.1.0-alpha.15 (development)
 
 - Resolve shortened launcher resource paths from the verified APK resource table when the fdroidserver 2.4.2 extractor cannot find an icon. Normalize bounded PNG/WebP rasters, use the existing F-Droid signing pipeline, and verify signed icon size and hash before switching snapshots. XML-only icons remain optional; the catalogue shows a local placeholder.

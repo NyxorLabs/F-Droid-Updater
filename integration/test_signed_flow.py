@@ -49,12 +49,32 @@ class LocalTransfer:
 
 
 class SignedFlow(unittest.TestCase):
-    def make_apk(self, root, key, code, package=PACKAGE, webp=False):
+    def make_apk(self, root, key, code, package=PACKAGE, webp=False, vector=False):
         work = root / f"build-{package}-{code}"
         work.mkdir()
         (work / "res" / "drawable").mkdir(parents=True)
-        Image.new("RGB", (48, 48), (35, 91, 135)).save(
-            work / ("res/drawable/icon.webp" if webp else "res/drawable/icon.png"))
+        if vector:
+            (work / "res/drawable/icon.xml").write_text("""
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_background"/>
+    <foreground android:drawable="@drawable/icon_foreground"/>
+</adaptive-icon>
+""")
+            (work / "res/drawable/icon_background.xml").write_text("""
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ff102a43"/>
+</shape>
+""")
+            (work / "res/drawable/icon_foreground.xml").write_text("""
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#fff8fbff" android:pathData="M32,32 L76,32 L76,76 L32,76 Z"/>
+</vector>
+""")
+        else:
+            Image.new("RGB", (48, 48), (35, 91, 135)).save(
+                work / ("res/drawable/icon.webp" if webp else "res/drawable/icon.png"))
         (work / "AndroidManifest.xml").write_text(f"""
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
  package="{package}" android:versionCode="{code}" android:versionName="1.0.{code}">
@@ -71,6 +91,77 @@ class SignedFlow(unittest.TestCase):
                  "--ks-pass", "env:FDROID_TEST_PASSWORD", "--key-pass", "env:FDROID_TEST_PASSWORD",
                  "--out", name, "unsigned.apk"], work, PASSWORD)
         return work / name
+
+    def test_vector_icon_sandbox_and_signed_publication(self):
+        import io
+        import os
+        import subprocess
+        import sys
+        from http.client import HTTPConnection
+        from threading import Thread
+        from wsgiref.simple_server import make_server
+        from updater import fdroid_icons
+        from updater.webapp import WebApp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            keydir = root / "keys"
+            keydir.mkdir()
+            key = create_key(keydir, "fixture", PASSWORD)
+            signer = key_fingerprint(keydir, key, "fixture", PASSWORD)
+            apk = self.make_apk(root, key, 5, vector=True)
+            digest = sha256_file(apk)
+            # A real key readable to the parent must not be readable by the worker.
+            probe = subprocess.run(
+                [sys.executable, "-I", "-B", str(Path(fdroid_icons.__file__).with_name("icon_worker.py")),
+                 "--probe", str(key)], stdin=subprocess.DEVNULL, capture_output=True,
+                env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}, timeout=12)
+            self.assertEqual((probe.returncode, probe.stdout), (0, b"PASS"))
+            png = fdroid_icons.render_xml_icon(apk, PACKAGE, digest)
+            self.assertIsNotNone(png, "Confined adaptive icon render failed")
+            with Image.open(io.BytesIO(png)) as image:
+                self.assertEqual(image.size, (192, 192))
+                self.assertEqual(image.getpixel((96, 96)), (248, 251, 255, 255))
+                self.assertEqual(image.getpixel((20, 30)), (16, 42, 67, 255))
+                self.assertEqual(image.getpixel((0, 0))[3], 0)
+            self.assertIsNone(fdroid_icons.render_xml_icon(apk, PACKAGE, "0"*64))
+            self.assertIsNone(fdroid_icons.render_xml_icon(apk, "com.wrong.package", digest))
+
+            class Client(LocalTransfer):
+                def latest(self, app):
+                    return Asset(5, apk.name, apk.stat().st_size, digest, "", "v5", app.repository)
+            app = App(PACKAGE, "example/fixture", r"fixture-1\.0\.[0-9]+\.apk", 2, signer)
+            data = root / "data"
+            data.mkdir()
+            paths = layout(data)
+            config = {"url": URL, "name": "Vector fixture", "description": "Vector test", "interval": 300}
+            self.assertTrue(managed_cycle(paths, config, [app], Client(apk)))
+            current = paths["public"] / "current"
+            repo_key = paths["bootstrap"] / "initialized/secrets/repo.keystore"
+            key_hash = sha256_file(repo_key)
+            index = read_object(current / "index-v2.json")
+            icon = next(iter(index["packages"][PACKAGE]["metadata"]["icon"].values()))
+            self.assertTrue(icon["name"].startswith("/icons/"))
+            self.assertEqual(sha256_file(current / f"{PACKAGE}_5.apk"), digest)
+            with make_server("127.0.0.1", 0, WebApp(None, paths["public"], root)) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                    conn.request("GET", "/fdroid/repo" + icon["name"])
+                    response = conn.getresponse()
+                    payload = response.read()
+                    conn.close()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(len(payload), icon["size"])
+                    self.assertEqual(hashlib.sha256(payload).hexdigest(), icon["sha256"])
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+            before = current.readlink()
+            self.assertTrue(managed_cycle(paths, config, [replace(app, enabled=False)], None))
+            self.assertEqual(current.readlink(), before)
+            self.assertEqual(sha256_file(repo_key), key_hash)
 
     def test_signed_staging_retention_migration_and_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -23,7 +23,7 @@ from .staging import sha256_file, stage
 from .upstream import verify_release
 
 SNAPSHOT = re.compile(r"candidate-[0-9a-f]{32}")
-ICON_SCHEMA = 1
+ICON_SCHEMA = 2
 APP_ICON = re.compile(r"/icons(?:-[0-9]+)?/[A-Za-z0-9][A-Za-z0-9_.+-]*\.png")
 
 

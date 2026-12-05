@@ -18,6 +18,9 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 | GnuPG | principally GPL-3.0-or-later; component-specific notices apply | External signature verification tool; https://gnupg.org/ |
 | Waitress | ZPL-2.1; bundled wasyncore under Python-Rushing | WSGI server; https://github.com/Pylons/waitress ; https://packages.debian.org/trixie/python3-waitress ; full Debian copyright and license in `/usr/share/doc/python3-waitress/copyright` |
 | libnss-wrapper | See installed Debian copyright | Private NSS identity for arbitrary non-root UID/GID; https://packages.debian.org/trixie/libnss-wrapper ; full notice in `/usr/share/doc/libnss-wrapper/copyright` |
+| Cairo | LGPL-2.1-or-later / MPL-1.1 | Native icon rendering; https://cairographics.org/ |
+| FontTools | MIT | Vector path parsing; https://github.com/fonttools/fonttools |
+| libseccomp | LGPL-2.1-only (see installed notice) | Linux syscall filter; https://github.com/seccomp/libseccomp |
 | Debian packages and base-image layers | Multiple licenses | https://www.debian.org/ |
 
 These are principal upstream licensing families, not a complete package-level bill of materials. Exact versions, Debian patches, bundled code and applicable notices must be checked against the actual image. Preserve package copyright files and notices. GPL and AGPL texts are included in LICENSE and LICENSES/AGPL-3.0-only.txt. All original third-party copyright and license terms remain in effect. The OCI license label describes project-owned code, not every installed package.
@@ -25,3 +28,5 @@ These are principal upstream licensing families, not a complete package-level bi
 No third-party APK is relicensed by this project. A repository operator is responsible for permission to redistribute each mirrored application and for meeting its notices and corresponding-source obligations, if any. An original signature alone does not establish redistribution permission.
 
 The name F-Droid identifies interoperability with F-Droid tools and clients; this is an independent project, not an official F-Droid service.
+
+The icon renderer uses the default AOSP adaptive icon mask geometry from Android 16 config_icon_mask (Android Open Source Project, Apache-2.0); https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/core/res/res/values/config.xml. It does not reproduce device-specific launcher masks.

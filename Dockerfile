@@ -2,7 +2,7 @@ ARG BASE_IMAGE=debian:13-slim
 FROM ${BASE_IMAGE} AS base
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
-    python3 python3-yaml python3-waitress ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper \
+    python3 python3-yaml python3-waitress ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater \
