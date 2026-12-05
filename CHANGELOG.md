@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12.3 (development)
+
+- Give admin buttons, checkboxes and details proper pointer/hover/focus feedback; show localized busy state on form submission and prevent repeat submissions using a CSP-hashed script.
+- Preserve the release picker, checked APKs and retention when inspection fails. Explain same-versionCode conflicts with actual package, versionCode and filenames; advise selecting a single compatible or universal APK. Distinct-versionCode variants remain supported without changing original APK signatures.
+- Reject empty selections with a visible localized error.
+
 ## 2.1.0-alpha.12.2 (development)
 
 - Russian and English administration interface, browser language detection, persistent language cookie, localized common errors and update statuses; retain technical details for unrecognized errors.

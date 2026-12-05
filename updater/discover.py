@@ -11,6 +11,12 @@ from .staging import stage, sha256_file
 from .selection import SelectionError
 
 
+class VariantConflict(ConfigError):
+    def __init__(self, package, code, first, second):
+        self.package, self.code, self.first, self.second = package, code, first, second
+        super().__init__("Selected APKs share the same package and versionCode; select only one of those variants")
+
+
 def filename_rule(asset, info, assets):
     # Replace only a single literal version token, retaining the variant suffix.
     # Unknown naming schemes remain exact until manually edited.
@@ -49,9 +55,10 @@ def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk):
                 raise VerificationError("APK changed during inspection")
             pattern = filename_rule(asset, info, assets)
             previous = apps.get(info.package)
-            if info.version_code in codes.setdefault(info.package, set()):
-                raise ConfigError("Selected APKs share the same package and versionCode; select only one of those variants")
-            codes[info.package].add(info.version_code)
+            seen = codes.setdefault(info.package, {})
+            if info.version_code in seen:
+                raise VariantConflict(info.package, info.version_code, seen[info.version_code], asset.name)
+            seen[info.version_code] = asset.name
             if previous:
                 if previous.signer_sha256 != info.signer_sha256 or previous.repository != asset.repository:
                     raise ConfigError("Selected APK variants have different certificates or repositories")

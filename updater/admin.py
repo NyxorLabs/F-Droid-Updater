@@ -20,12 +20,72 @@ from urllib.parse import parse_qs
 from .apk import atomic_json, VerificationError
 from .admin_i18n import LANG, language, t, error
 from .github import GitHub, TransferError
-from .discover import inspect_selected
+from .discover import inspect_selected, VariantConflict
 from .sources import normalize_repository
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
 from .config import ConfigError
 from .sources import Sources, SOURCE_FIELDS
+
+# A fixed inline script is allowed by its CSP hash, not unsafe-inline.
+ADMIN_SCRIPT = """(() => {
+  const reset = () => {
+    document.querySelectorAll('form[data-submitting]').forEach(form => {
+      delete form.dataset.submitting;
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('button[data-original-label]').forEach(button => {
+        button.textContent = button.dataset.originalLabel;
+        delete button.dataset.originalLabel;
+        button.disabled = false;
+      });
+      const notice = form.querySelector('[data-submit-status]');
+      if (notice) notice.remove();
+    });
+  };
+  window.addEventListener('pageshow', reset);
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (form.dataset.submitting) {
+      event.preventDefault();
+      return;
+    }
+    const picker = form.action.endsWith('/admin/discover/add');
+    if (picker && !form.querySelector('input[name="asset"]:checked')) {
+      event.preventDefault();
+      let notice = form.querySelector('[data-submit-status]');
+      if (!notice) {
+        notice = document.createElement('p');
+        notice.dataset.submitStatus = '';
+        notice.setAttribute('role', 'alert');
+        notice.className = 'error';
+        form.append(notice);
+      }
+      notice.textContent = document.body.dataset.selectMessage;
+      return;
+    }
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy', 'true');
+    const finding = form.action.endsWith('/admin/discover');
+    const message = picker ? document.body.dataset.inspectMessage :
+      finding ? document.body.dataset.findMessage : document.body.dataset.saveMessage;
+    form.querySelectorAll('button').forEach(button => {
+      button.dataset.originalLabel = button.textContent;
+      button.textContent = message;
+      button.disabled = true;
+    });
+    let notice = form.querySelector('[data-submit-status]');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.dataset.submitStatus = '';
+      form.append(notice);
+    }
+    notice.className = 'busy';
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-live', 'polite');
+    notice.textContent = document.body.dataset.waitMessage;
+  });
+})();"""
+SCRIPT_HASH = base64.b64encode(hashlib.sha256(ADMIN_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 
 MAX_BODY = 16384
 FIELDS = ("url", "name", "description", "interval")
@@ -103,7 +163,7 @@ class Admin:
         headers = [("Content-Type", content_type), ("Content-Length", str(len(payload))),
                    ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                    ("Referrer-Policy", "no-referrer"),
-                   ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
+                   ("Content-Security-Policy", f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
         start(status, headers + list(extra))
         return [payload]
 
@@ -189,9 +249,18 @@ header{{display:flex;justify-content:space-between;align-items:center;gap:12px;f
 section{{border:1px solid #8886;border-radius:12px;padding:20px;margin-top:20px}}h1{{font-size:1.55rem}}
 label{{display:block;margin:14px 0 5px}}input,textarea,button{{font:inherit;box-sizing:border-box}}
 input,textarea{{width:100%;padding:10px;border:1px solid #888;border-radius:7px;background:transparent}}
-button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:#357c45;color:white}}
+button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:#357c45;color:white;cursor:pointer;transition:background .15s,opacity .15s}}
+button:hover:not(:disabled){{background:#286337}}button:active:not(:disabled){{transform:translateY(1px)}}
+button:focus-visible,a:focus-visible{{outline:2px solid #6abf78;outline-offset:3px}}
+button:disabled,fieldset:disabled button{{cursor:not-allowed;opacity:.65}}
+summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
+.error{{border:1px solid #bd4d4d;border-radius:8px;padding:12px;color:inherit;background:#bd4d4d22;overflow-wrap:anywhere}}
+.busy{{display:flex;align-items:center;gap:10px}}
+.busy::before{{content:"";width:14px;height:14px;flex-shrink:0;border:2px solid #888;border-top-color:#6abf78;border-radius:50%;animation:spin .85s linear infinite}}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+@media(prefers-reduced-motion:reduce){{.busy::before{{animation:none}}button{{transition:none}}}}
 .note{{opacity:.85}}a{{color:inherit}}
-</style><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
+</style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
 <p>{t("Administration")}</p><section><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
 {controls}</section>
 <section><h2>{t("Repository settings")}</h2><p role="status">{escape(error(message))}</p>
@@ -204,12 +273,32 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
 <label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
 <button type="submit">{t("Save settings")}</button></fieldset></form></section>
 {wizard or self.source_panel(apps, self.identity_exists())}
-<footer><p><a href="{source}">{t("Source code (GPL-3.0-only)")}</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">{t("Release source materials and licenses")}</a></p></footer></main></html>"""
+<footer><p><a href="{source}">{t("Source code (GPL-3.0-only)")}</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">{t("Release source materials and licenses")}</a></p></footer></main><script>{ADMIN_SCRIPT}</script></body></html>"""
+
+    def release_picker(self, ticket, assets, selected=(), keep=3, problem=""):
+        repo = assets[0].repository
+        options = "".join(
+            f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"'
+            f'{" checked" if a.id in selected else ""}> '
+            f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
+        alert = f'<p class="error" role="alert">{escape(problem)}</p>' if problem else ""
+        return (f'<section id="release-picker"><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>{alert}'
+                f'<p>{t("Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.")}</p>'
+                f'<p class="note">{t("If the architectures share a versionCode, select one APK or a universal APK if available.")}</p>'
+                '<form action="/admin/discover/add" method="post">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<input type="hidden" name="ticket" value="{ticket}">{options}'
+                f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="{keep}" required></label>'
+                f'<p>{t("Adding trusts the verified certificate of the first APK (TOFU). Use only GitHub sources you trust.")}</p><button>{t("Add application")}</button></form>'
+                f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
 
     def discover(self, start, path, form):
         # Serialize network inspection without holding the settings lock.
         if not self.discovery_lock.acquire(blocking=False):
             return self.respond(start, "409 Conflict", "Another inspection is running")
+        record = None
+        selected = set()
+        keep = 3
         try:
             with self.lock:
                 if self.identity_exists() and self.worker is None:
@@ -224,28 +313,22 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                 if len(self.discovery) >= 8:
                     self.discovery.pop(next(iter(self.discovery)))
                 self.discovery[ticket] = (now, assets)
-                options = "".join(
-                    f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"> '
-                    f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
-                wizard = (f'<section><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>'
-                          f'<p>{t("Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.")}</p>'
-                          '<form action="/admin/discover/add" method="post">'
-                          f'<input type="hidden" name="csrf" value="{self.csrf}">'
-                          f'<input type="hidden" name="ticket" value="{ticket}">{options}'
-                          f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="3" required></label>'
-                          f'<p>{t("Adding trusts the verified certificate of the first APK (TOFU). Use only GitHub sources you trust.")}</p><button>{t("Add application")}</button></form>'
-                          f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
+                wizard = self.release_picker(ticket, assets)
                 return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
             record = self.discovery.get(form["ticket"][0])
             if not record or time.monotonic() - record[0] >= 900:
                 raise ConfigError("Release selection expired; search again")
-            raw_ids = form["asset"]
+            raw_ids = form.get("asset", [])
+            if not raw_ids:
+                raise ConfigError("Select at least one APK")
             if any(not re.fullmatch(r"[0-9]{1,20}", item) for item in raw_ids):
                 raise ConfigError("Invalid asset selection")
-            keep = form["keep_versions"][0]
-            if not re.fullmatch(r"[0-9]{1,3}", keep) or not 1 <= int(keep) <= 100:
+            selected = {int(item) for item in raw_ids}
+            raw_keep = form["keep_versions"][0]
+            if not re.fullmatch(r"[0-9]{1,3}", raw_keep) or not 1 <= int(raw_keep) <= 100:
                 raise ConfigError("Invalid version retention")
-            new = inspect_selected(self.github, record[1], {int(item) for item in raw_ids}, self.work, int(keep))
+            keep = int(raw_keep)
+            new = inspect_selected(self.github, record[1], selected, self.work, keep)
             with self.lock:
                 if self.identity_exists() and self.worker is None:
                     return self.respond(start, "409 Conflict", "Managed worker unavailable")
@@ -256,6 +339,15 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
         except (ValueError, RepositoryError, TransferError, VerificationError) as exc:
             with self.lock:
                 current, apps = self.read(), self.sources.read()
+            if path == "/admin/discover/add" and record:
+                problem = error(str(exc))
+                if isinstance(exc, VariantConflict):
+                    problem += f" ({exc.package}; versionCode={exc.code}: {exc.first}, {exc.second}). "
+                    problem += t("If the architectures share a versionCode, select one APK or a universal APK if available.")
+                ticket = form["ticket"][0]
+                self.discovery[ticket] = (time.monotonic(), record[1])
+                wizard = self.release_picker(ticket, record[1], selected, keep, problem)
+                return self.respond(start, "400 Bad Request", self.page(current, apps=apps, wizard=wizard))
             return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
         except OSError:
             return self.respond(start, "503 Service Unavailable", "Inspection storage unavailable")
@@ -356,7 +448,7 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             expected = (set(FIELDS) if path == "/admin/settings" else
                         set(SOURCE_FIELDS) | {"original"} if path == "/admin/sources/save" else
                         {"repository"} if path == "/admin/discover" else
-                        {"ticket", "asset", "keep_versions"} if path == "/admin/discover/add" else
+                        {"ticket", "keep_versions"} | ({"asset"} if "asset" in form else set()) if path == "/admin/discover/add" else
                         set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
                 raise ValueError()

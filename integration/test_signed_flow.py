@@ -466,9 +466,12 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(discovered.keep_versions, 3)
             duplicate_picker = variants((4, new_apk), (4, new_apk))
             duplicate_assets = duplicate_picker.latest_variants(variant_app)
-            with self.assertRaises(ValueError):
+            from updater.discover import VariantConflict
+            with self.assertRaises(VariantConflict) as conflict:
                 inspect_selected(duplicate_picker, duplicate_assets,
                     {asset.id for asset in duplicate_assets}, paths["work"], 3)
+            self.assertEqual(conflict.exception.code, 4)
+            self.assertEqual(conflict.exception.package, PACKAGE)
             self.assertTrue(managed_cycle(paths, config, [variant_app],
                 variants((4, new_apk), (2, originals[2]))))
             self.assertEqual({p.name for p in managed_pointer.glob("*.apk")},

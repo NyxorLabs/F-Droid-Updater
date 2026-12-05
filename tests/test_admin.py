@@ -28,7 +28,7 @@ class AdminTests(unittest.TestCase):
                        "description": "Original APKs", "interval": "300", "csrf": self.app.csrf}
 
     def request(self, path="/admin/", method="GET", auth=True, values=None, content_type="application/x-www-form-urlencoded", headers=None):
-        data = urlencode(values or {}).encode()
+        data = urlencode(values or {}, doseq=True).encode()
         env = {"PATH_INFO": path, "REQUEST_METHOD": method, "CONTENT_LENGTH": str(len(data)),
                "CONTENT_TYPE": content_type, "wsgi.input": io.BytesIO(data)}
         env.update(headers or {})
@@ -262,3 +262,45 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.request("/admin/settings", "POST", values=self.values, headers=headers)[0], "303")
         self.assertIn("Test &lt;name&gt;", self.request(headers=headers)[2])
         self.assertIn("Repository settings", self.request()[2])
+
+
+    def test_variant_conflict_preserves_picker_and_selected_assets(self):
+        from updater.discover import VariantConflict
+        assets = [Asset(17, "reader-arm.apk", 1024, None, "", "v2", "example/reader"),
+                  Asset(18, "reader-x86.apk", 1024, None, "", "v2", "example/reader"),
+                  Asset(19, "reader.apk", 1024, None, "", "v2", "example/reader")]
+        headers = {"HTTP_ACCEPT_LANGUAGE": "ru"}
+        with patch.object(self.app.github, "list_apks", return_value=assets):
+            self.assertEqual(self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "example/reader"}, headers=headers)[0], "200")
+        ticket, = self.app.discovery
+        form = {"csrf": self.app.csrf, "ticket": ticket, "asset": ["17", "18"], "keep_versions": "5"}
+        with patch("updater.admin.inspect_selected", side_effect=VariantConflict(
+                "org.example.reader", 32, assets[0].name, assets[1].name)):
+            code, response_headers, body = self.request("/admin/discover/add", "POST", values=form, headers=headers)
+        self.assertEqual(code, "400")
+        self.assertIn('role="alert"', body)
+        self.assertIn("versionCode=32: reader-arm.apk, reader-x86.apk", body)
+        self.assertIn('value="17" checked', body)
+        self.assertIn('value="18" checked', body)
+        self.assertIn('value="19">', body)
+        self.assertIn("универсальный APK", body)
+        self.assertIn(ticket, self.app.discovery)
+        self.assertEqual(self.app.sources.read(), ())
+        empty = dict(form)
+        del empty["asset"]
+        code, _, body = self.request("/admin/discover/add", "POST", values=empty, headers=headers)
+        self.assertEqual(code, "400")
+        self.assertIn("Выберите хотя бы один APK", body)
+        self.assertIn('id="release-picker"', body)
+
+    def test_admin_progress_script_has_exact_csp_hash(self):
+        import hashlib
+        import re
+        code, headers, body = self.request(headers={"HTTP_ACCEPT_LANGUAGE": "ru"})
+        self.assertEqual(code, "200")
+        script, = re.findall(r"<script>(.*?)</script>", body, re.S)
+        digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        self.assertIn("script-src 'sha256-" + digest + "'", headers["Content-Security-Policy"])
+        self.assertIn("cursor:pointer", body)
+        self.assertIn("Проверка выбранных APK", body)
