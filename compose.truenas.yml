@@ -3,7 +3,7 @@
 # Default: one named volume. Optionally add a second mount at /data/repository.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.13.1
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.13.2
     restart: unless-stopped
     stop_grace_period: 30s
     # Default image user is 10001:10001. Any nonzero UID:GID may be selected with writable mounts.

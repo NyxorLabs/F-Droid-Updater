@@ -240,8 +240,8 @@ class Admin:
         return [payload]
 
     def channel_label(self, channel):
-        labels = {"stable": "Stable releases only", "prerelease": "Pre-releases only",
-                  "all": "Stable releases and pre-releases", "fixed": "Fixed release"}
+        labels = {"stable": "Stable releases only", "prerelease": "Pre-releases only (Pre-release)",
+                  "all": "All releases (Stable, Alpha, Beta, RC and others)", "fixed": "Fixed release"}
         return t(labels[channel])
 
     def channel_select(self, channel="stable"):

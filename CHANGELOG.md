@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0-alpha.13.2 (development)
+
+- Clarify the release channel labels in English and Russian to explain that all releases include Alpha, Beta and RC. No change to release-selection logic or stored configuration.
+
 ## 2.1.0-alpha.13.1 (development)
 
 - Choose the update channel alongside the repository URL, before listing APKs. Stable and pre-release channels go directly to the applicable release; only fixed-version mode opens release history.

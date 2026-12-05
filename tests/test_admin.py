@@ -455,3 +455,14 @@ class AdminTests(unittest.TestCase):
             self.assertIn("Release history", body)
             lookup.assert_called_once_with("example/app", 1)
         self.assertEqual(self.request("/admin/discover", "POST", values=dict(form, page="1"))[0], "400")
+
+
+    def test_release_channel_display_labels(self):
+        for lang, all_label, pre_label in (
+            ("en", "All releases (Stable, Alpha, Beta, RC and others)", "Pre-releases only (Pre-release)"),
+            ("ru", "Все релизы (Stable, Alpha, Beta, RC и другие)", "Только предварительные релизы (Pre-release)"),
+        ):
+            code, _, body = self.request(headers={"HTTP_ACCEPT_LANGUAGE": lang})
+            self.assertEqual(code, "200")
+            self.assertIn(f'<option value="all">{all_label}</option>', body)
+            self.assertIn(f'<option value="prerelease">{pre_label}</option>', body)
