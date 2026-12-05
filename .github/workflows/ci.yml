@@ -375,36 +375,64 @@ jobs:
           grep -q 'Storage /data' <<< "$output"
           grep -q 'UID 12345 GID 23456' <<< "$output"
       - name: Reject invalid or conflicting admin ports
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           password=$(python3 -c 'import secrets; print("Aa1!"+secrets.token_urlsafe(24))')
           echo "::add-mask::$password"
-          for port in 8080 80 65536 invalid; do
-            if output=$(timeout 20 docker run --rm --network none \
-              -e FDROID_ADMIN_PASSWORD="$password" -e FDROID_ADMIN_PORT="$port" fdroid-updater:ci 2>&1); then
-              echo "Invalid port unexpectedly accepted: $port" >&2
-              exit 1
-            else
-              rc=$?
-              test "$rc" -ne 124
-              grep -q 'FDROID_ADMIN_PORT' <<< "$output"
-            fi
-          done
-          docker run --rm --network none -e FDROID_ADMIN_PASSWORD="$password" \
-            -e FDROID_ADMIN_PORT=8081 --entrypoint python3 fdroid-updater:ci -c '
-          import socket
+          # Run the actual runtime entrypoint in separate child processes.
+          # Container startup latency must not consume the per-process deadline.
+          docker run --rm -i --network none --cap-drop ALL \
+            --security-opt no-new-privileges:true --read-only --tmpfs /tmp:mode=1777 \
+            -e FDROID_ADMIN_PASSWORD="$password" --entrypoint python3 fdroid-updater:ci - <<'PY'
+          import errno
+          import os
           from pathlib import Path
-          from updater.webapp import run_web
-          with socket.socket() as occupied:
-              occupied.bind(("0.0.0.0", 8081))
-              occupied.listen()
-              try:
-                  run_web()
-              except OSError:
-                  assert not Path("/data/bootstrap/initialized").exists()
-              else:
-                  raise AssertionError("Conflicting admin port was accepted")
-          '
+          import socket
+          import subprocess
+          import sys
+          import tempfile
+
+          with tempfile.TemporaryDirectory(prefix="port-test-") as directory:
+              data = Path(directory) / "data"
+              data.mkdir()
+
+              def reject(port, expected):
+                  env = dict(os.environ, FDROID_DATA_DIR=str(data),
+                             FDROID_ADMIN_PORT=str(port))
+                  print(f"Testing FDROID_ADMIN_PORT={port}", flush=True)
+                  try:
+                      result = subprocess.run(
+                          [sys.executable, "-m", "updater.runtime", "web"],
+                          env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, timeout=60,
+                          check=False)
+                  except subprocess.TimeoutExpired as exc:
+                      print(f"FAIL: port {port} did not reject startup within 60 seconds",
+                            file=sys.stderr, flush=True)
+                      raise SystemExit(1) from None
+                  # Output is from a synthetic empty repository only. Do not
+                  # print the environment or the administrator password.
+                  print(result.stdout, end="", flush=True)
+                  if result.returncode != 1 or expected not in result.stdout:
+                      raise SystemExit(f"FAIL: port {port}: exit={result.returncode}; "
+                                       f"expected exit 1 and {expected!r}")
+                  if (data / "bootstrap" / "initialized").exists():
+                      raise SystemExit(f"FAIL: port {port} created signing identity")
+                  print(f"PASS: port {port} rejected", flush=True)
+
+              for port in ("8080", "80", "65536", "invalid"):
+                  reject(port, "Web startup: FDROID_ADMIN_PORT")
+                  if any(data.iterdir()):
+                      raise SystemExit("FAIL: invalid port initialized storage")
+
+              # Occupy a valid administrative port in the same network
+              # namespace and hold it until the real child startup rejects it.
+              with socket.socket() as occupied:
+                  occupied.bind(("0.0.0.0", 8081))
+                  occupied.listen()
+                  reject("8081", f"Web startup: I/O error (errno {errno.EADDRINUSE})")
+          PY
       - name: Check distributed license notices
         run: |
           docker run --rm --network none --entrypoint sh fdroid-updater:ci -ec '

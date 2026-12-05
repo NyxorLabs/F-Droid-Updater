@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-rc.1.2 (release candidate)
+
+- Make administration port startup tests deterministic and diagnostic: one isolated read-only runtime container, bounded child processes using the real entrypoint, per-port results and exact expected errors, including a real occupied socket.
+- Check that invalid configuration does not initialize storage and rejected listeners do not create a signing identity. Do not suppress failures or relax application port validation.
+- RC.1.1 passed the corrected arbitrary UID/GID test but did not publish. No runtime behavior or data layout changes.
+
 ## 2.1.0-rc.1.1 (release candidate)
 
 - Avoid false SIGPIPE failures in CI by saving Docker logs and HTTP response bodies/headers before matching with grep -q.
