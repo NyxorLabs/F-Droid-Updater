@@ -142,12 +142,14 @@ jobs:
           csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/admin.html" | sed -n '1p')
           test -n "$csrf"
           test "$(curl -sS -u "$auth" -o /dev/null -w '%{http_code}' \
-            --data-urlencode "csrf=$csrf" --data-urlencode "url=https://fdroid.example.org/fdroid/repo" \
+            --data-urlencode "csrf=$csrf" --data-urlencode "url=https://fdroid.example.org" \
             --data-urlencode "name=CI repository" --data-urlencode "description=Test fixture" \
             --data-urlencode "interval=300" "$base/admin/settings")" = 303
           "${dc[@]}" up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 updater
           curl -fsS -u "$auth" "$base/admin/" -o "$work/restarted.html"
           grep -q 'CI repository' "$work/restarted.html"
+          grep -q 'value="https://fdroid.example.org"' "$work/restarted.html"
+          grep -q 'https://fdroid.example.org/fdroid/repo</output>' "$work/restarted.html"
           grep -q 'Settings saved' "$work/restarted.html"
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/data/bootstrap/initialized").exists()'
           # Switch the same container and persistent volume to isolated mode.

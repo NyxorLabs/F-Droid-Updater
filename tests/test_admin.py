@@ -304,3 +304,62 @@ class AdminTests(unittest.TestCase):
         self.assertIn("script-src 'sha256-" + digest + "'", headers["Content-Security-Policy"])
         self.assertIn("cursor:pointer", body)
         self.assertIn("Проверка выбранных APK", body)
+
+
+    def test_public_server_url_expansion_and_legacy_urls(self):
+        from updater.admin import public_repository_url, server_url_for_display
+        for entered, expected in (
+                ("https://fdroid.example.org", "https://fdroid.example.org/fdroid/repo"),
+                ("https://fdroid.example.org/", "https://fdroid.example.org/fdroid/repo"),
+                (" https://fdroid.example.org:443/ ", "https://fdroid.example.org:443/fdroid/repo"),
+                ("https://fdroid.example.org/fdroid/repo", "https://fdroid.example.org/fdroid/repo"),
+                ("https://fdroid.example.org/repo", "https://fdroid.example.org/repo")):
+            with self.subTest(entered=entered):
+                self.assertEqual(public_repository_url(entered), expected)
+                self.assertEqual(self.save(dict(self.values, url=entered))[0], "303")
+                self.assertEqual(self.app.read()["url"], expected)
+                shown = server_url_for_display(expected)
+                self.assertEqual(public_repository_url(shown), expected)
+                self.assertIn('value="' + shown + '"', self.request()[2])
+
+    def test_public_server_url_invalid_values_do_not_persist(self):
+        for url in ("http://example.org", "example.org", "https://", "https://a.example/path",
+                    "https://a.example/?", "https://a.example/#", "https://u@a.example",
+                    "https://a.example:8080", "https://a.example:bad", "https://a.example/repo/",
+                    "https://a.example/fdroid/repo?fingerprint=123", "https://a.example/a\\b",
+                    "https://a.ex ample", "https://a.example/\t"):
+            # Leading/trailing whitespace is deliberately accepted by the form.
+            if url.endswith("\t"):
+                url = "https://a.exam\tple"
+            with self.subTest(url=url):
+                self.assertEqual(self.save(dict(self.values, url=url))[0], "400")
+                self.assertFalse(self.app.path.exists())
+
+    def test_activated_repository_accepts_short_form_without_url_change(self):
+        from updater.managed import Worker
+        state = self.config.parent / "state"
+        state.mkdir()
+        self.app.worker = Worker(self.app, {"bootstrap": self.bootstrap, "state": state})
+        self.assertEqual(self.save()[0], "303")
+        self.assertEqual(self.source_save()[0], "303")
+        self.assertEqual(self.request("/admin/update", "POST", values={"csrf": self.app.csrf})[0], "303")
+        before = self.app.read()["url"]
+        self.assertEqual(self.save(dict(self.values, url="https://fdroid.example.org", name="New name"))[0], "303")
+        self.assertEqual(self.app.read()["url"], before)
+        self.assertEqual(self.save(dict(self.values, url="https://other.example"))[0], "400")
+        self.assertEqual(self.app.read()["url"], before)
+        self.assertIn('value="https://fdroid.example.org"', self.request()[2])
+
+    def test_legacy_repo_path_unchanged_after_activation(self):
+        from updater.managed import Worker
+        state = self.config.parent / "state"
+        state.mkdir()
+        self.app.worker = Worker(self.app, {"bootstrap": self.bootstrap, "state": state})
+        legacy = "https://fdroid.example.org/repo"
+        self.assertEqual(self.save(dict(self.values, url=legacy))[0], "303")
+        self.assertEqual(self.source_save()[0], "303")
+        self.assertEqual(self.request("/admin/update", "POST", values={"csrf": self.app.csrf})[0], "303")
+        self.assertIn('value="' + legacy + '"', self.request()[2])
+        self.assertEqual(self.save(dict(self.values, url=legacy, name="Legacy"))[0], "303")
+        self.assertEqual(self.save(dict(self.values, url="https://fdroid.example.org"))[0], "400")
+        self.assertEqual(self.app.read()["url"], legacy)

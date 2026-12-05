@@ -15,7 +15,7 @@ import re
 import secrets
 import threading
 import time
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from .apk import atomic_json, VerificationError
 from .admin_i18n import LANG, language, t, error
@@ -42,6 +42,31 @@ ADMIN_SCRIPT = """(() => {
       if (notice) notice.remove();
     });
   };
+  const address = document.getElementById('url');
+  const preview = document.getElementById('repository-url');
+  const updatePreview = () => {
+    const value = address.value.trim();
+    if (!value) {
+      preview.textContent = '—';
+      return;
+    }
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== 'https:' || !parsed.hostname ||
+          parsed.username || parsed.password || parsed.port ||
+          /[\\s\\\\?#]/.test(value) ||
+          !['/', '/repo', '/fdroid/repo'].includes(parsed.pathname)) {
+        throw new Error('Invalid URL');
+      }
+      preview.textContent = parsed.pathname === '/' ?
+        value.replace(/\\/$/, '') + '/fdroid/repo' : value;
+    } catch (_) {
+      preview.textContent = '—';
+    }
+  };
+  if (address && preview) {
+    address.addEventListener('input', updatePreview);
+  }
   window.addEventListener('pageshow', reset);
   document.addEventListener('submit', event => {
     const form = event.target;
@@ -90,6 +115,38 @@ SCRIPT_HASH = base64.b64encode(hashlib.sha256(ADMIN_SCRIPT.encode("utf-8")).dige
 MAX_BODY = 16384
 FIELDS = ("url", "name", "description", "interval")
 DEFAULTS = {"url": "", "name": "F-Droid", "description": DEFAULT_DESCRIPTION, "interval": 21600}
+
+
+PUBLIC_PATH = "/fdroid/repo"
+
+
+def public_repository_url(value):
+    """Expand a site URL only at the UI boundary; keep legacy full URLs intact."""
+    if not isinstance(value, str):
+        raise ValueError("Invalid public HTTPS server URL")
+    value = value.strip()
+    try:
+        parts = urlsplit(value)
+        if (len(value) > 2048 or parts.scheme != "https" or not parts.hostname
+                or parts.username is not None or parts.password is not None
+                or parts.port not in (None, 443) or parts.query or parts.fragment
+                or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)
+                or any(c in value for c in "\\?#")
+                or parts.path not in ("", "/", "/repo", PUBLIC_PATH)):
+            raise ValueError()
+    except ValueError:
+        raise ValueError("Invalid public HTTPS server URL") from None
+    if parts.path in ("", "/"):
+        value = value.rstrip("/") + PUBLIC_PATH
+    if len(value) > 2048:
+        raise ValueError("Invalid public HTTPS server URL")
+    return value
+
+
+def server_url_for_display(url):
+    # The canonical default can be shortened without changing its meaning.
+    # A legacy /repo path must remain explicit when saving it again.
+    return url[:-len(PUBLIC_PATH)] if url.endswith(PUBLIC_PATH) else url
 
 
 def settings(values):
@@ -230,6 +287,7 @@ class Admin:
         if apps is None:
             apps = self.sources.read()
         e = lambda k: escape(str(values[k]), quote=True)
+        server_url = escape(server_url_for_display(values["url"]), quote=True)
         status = "Repository URL and existing Android signer pins are locked; sources and update interval can be managed." if self.identity_exists() else (
             "Settings saved. Configure GitHub sources below." if current else
             "Not configured. Save repository settings to get started.")
@@ -267,7 +325,9 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">
 <fieldset{disabled} style="border:0;padding:0;margin:0">
-<label for="url">{t("Public HTTPS repository URL")}</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org/fdroid/repo" value="{e("url")}">
+<label for="url">{t("Public HTTPS server URL")}</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org" value="{server_url}" aria-describedby="url-help">
+<p class="note" id="url-help">{t("Enter the HTTPS address of your site. The repository path is added automatically. Existing full repository URLs are also accepted.")}</p>
+<p class="note">{t("Repository URL")}: <output id="repository-url" for="url">{e("url") if values["url"] else "—"}</output></p>
 <label for="name">{t("Name")}</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
 <label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
 <label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
@@ -481,7 +541,12 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
                 return self.respond(start, "409 Conflict", self.page(current, "Existing identity must not be reinitialized. Pause published sources instead.", apps))
             try:
                 if path == "/admin/settings":
-                    candidate = settings({k: form[k][0] for k in FIELDS})
+                    submitted = {k: form[k][0] for k in FIELDS}
+                    # Preserve a previously stored full URL exactly when unchanged,
+                    # including installations created before this form was introduced.
+                    if current is None or submitted["url"].strip() != current["url"]:
+                        submitted["url"] = public_repository_url(submitted["url"])
+                    candidate = settings(submitted)
                     if locked and (current is None or current["url"] != candidate["url"]):
                         raise ConfigError("Repository URL cannot be changed after activation")
                     atomic_json(self.path, candidate)

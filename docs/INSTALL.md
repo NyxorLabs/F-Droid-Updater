@@ -99,3 +99,7 @@ The main CI attempts publication on a new alpha/beta/rc VERSION after all tests 
 ### Development: administrator localization and password policy (alpha.12.2)
 
 The administration page supports Russian and English. Choose a language in the header; the browser preference is used initially and the selection is stored in a browser cookie. Common errors are translated; unrecognized technical details remain visible. Set FDROID_ADMIN_PASSWORD to 6–128 printable characters, including an ASCII uppercase letter, lowercase letter, digit and at least one of !@#$%^&*-_. Use a long unique password, preferably 12 or more characters. Existing passwords that do not meet the new policy must be changed before updating the container. In Compose YAML, escape a literal dollar sign as $$ when interpolation applies. Existing data and signing keys need no migration.
+
+### Development: simplified server URL (alpha.12.4)
+
+In administration, enter the public HTTPS site address, for example `https://fdroid.example.org`. The application automatically uses `https://fdroid.example.org/fdroid/repo` for the signed repository and its connection helpers. Existing explicit `/repo` and `/fdroid/repo` URLs remain supported. The form shows the derived address; existing repository URL and signing identity remain locked after activation. Reverse proxy, DNS and TLS configuration are still required. Other URL paths, credentials, query strings, fragments and nonstandard ports are not supported.

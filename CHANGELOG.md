@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12.4 (development)
+
+- Accept the public HTTPS site address in the administration settings and append /fdroid/repo automatically. Show a live preview of the resulting repository URL.
+- Preserve explicitly supplied /repo and /fdroid/repo addresses and existing signed repository identities. No change to public routes, keys or stored settings format.
+- Cover short URLs, existing full URLs, invalid URLs, and activated repository settings in regression tests.
+
 ## 2.1.0-alpha.12.3 (development)
 
 - Give admin buttons, checkboxes and details proper pointer/hover/focus feedback; show localized busy state on form submission and prevent repeat submissions using a CSP-hashed script.
