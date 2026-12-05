@@ -8,7 +8,8 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 
 | Component | Upstream license (principal code) | Use / source |
 | --- | --- | --- |
-| fdroidserver | AGPL-3.0-or-later | External CLI for index generation; verification uses independent project code and OpenJDK; https://gitlab.com/fdroid/fdroidserver ; https://packages.debian.org/trixie/fdroidserver |
+| fdroidserver | AGPL-3.0-or-later | Index generation and Python icon compatibility adapter; verification uses independent project code and OpenJDK; https://gitlab.com/fdroid/fdroidserver ; https://packages.debian.org/trixie/fdroidserver |
+| Androguard | Apache-2.0 (see installed notice) | APK resource resolution; https://github.com/androguard/androguard |
 | CPython | PSF-2.0 and historical notices | Interpreter; https://docs.python.org/3/license.html |
 | PyYAML | MIT | Imported Python library; https://github.com/yaml/pyyaml |
 | Pillow | MIT-CMU (historically described as HPND) | Imported Python library; https://github.com/python-pillow/Pillow |

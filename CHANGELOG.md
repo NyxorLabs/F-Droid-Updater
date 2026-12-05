@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-rc.1 (release candidate)
+
+- Record successful alpha.16.1 user acceptance of static XML icons, existing raster icons, source/settings persistence and repeated updates on TrueNAS; real F-Droid install/update and discovery acceptance remain passed.
+- Refresh Russian and English README, single-container Docker/TrueNAS installation, upgrade and backup guidance, current licensing notices and release security review.
+- Preserve the tested alpha.16.1 application behavior; no new runtime features. Final RC CI, live signing-key/APK integrity checks and review of residual dependency findings remain required before stable release. Do not change the stable latest tag.
+
 ## 2.1.0-alpha.16.1 (development)
 
 - Preload Android/ZIP codecs, lxml helpers and the required Pillow image decoders before activating the worker's filesystem restrictions. Avoid loading all optional Pillow plugins.

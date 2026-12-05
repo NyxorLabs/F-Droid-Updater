@@ -44,3 +44,24 @@ A separate mirror clone of the public Git repository at commit 4cac08ad46efa2bd7
 ## Stable 2.0.0 and repository maintenance
 
 The tested Stable images were published by [run 47154009994](https://github.com/NyxorLabs/F-Droid-Updater/actions/runs/47154009994). The recorded Stable updater scan reported 197 HIGH and 15 CRITICAL findings, with no findings blocking the available-fix gate. See the [release](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0). The later full-history scan flagged one public SHA-256 checksum in the historical release-consolidation script, not an API credential. Its exact fingerprint is listed in .gitleaksignore; all other findings remain blocking. No history rewrite or runtime changes are needed for that finding.
+
+
+## 2.1 managed architecture — release candidate review (2026-12-05)
+
+The current single-container service differs from the earlier two-image architecture described above. Waitress serves the public snapshot and authenticated administration in the same process, alongside a single update worker. There is no separate read-only web-container mount boundary. The runtime defaults to non-root and supports arbitrary nonzero UID/GID. The Compose example drops all capabilities, uses no-new-privileges, read-only root filesystem and writable /tmp. Host-level access controls, TLS and protecting /data remain essential.
+
+### Verified evidence
+
+[alpha.16.1 CI run 47526957950](https://github.com/NyxorLabs/F-Droid-Updater/actions/runs/47526957950), revision 822a415e05df12786c773ef64c13268701f6bdb4, passed 141 Python unit tests, 8 web tests and 3 real signed APK integration tests under each of five UID/GID configurations. It also passed HTTP Custom App/storage tests, isolated admin listener checks, reachable Git history secret scanning, corresponding-source/notice checks and the image publication gate. User acceptance confirmed update channels, deletion, catalog/QR, in-place APK discovery, F-Droid install/update, XML icons in web/client, preserved applications/settings after update and successful subsequent update checks. Independent before/after key and unchanged-APK hash evidence on the live test installation is still required.
+
+### Icon renderer and limits
+
+The raster fallback resolves the manifest icon ID via the APK resource table. The XML fallback accepts a bounded subset of static Android drawables. It uses a fresh child process with sanitized environment, closed unrelated descriptors, read-only APK stdin, fixed-length raw RGBA result, memory/CPU/file limits and a wall-clock timeout. Before parsing, it loads a fail-closed seccomp allowlist; the CI probe confirms that opening the fixture private key, creating a socket and signaling the parent are denied. Unsupported inputs and confinement failures are refused. PNG encoding in the parent receives raw fixed-size pixels rather than compressed child-controlled images. Signed icon paths, size and digest are checked before publication.
+
+These are targeted regression checks, not a penetration test or a proof of complete isolation. Other APK parsing paths (fdroidserver, Androguard, raster extraction, Java and Android tools) are not confined by this worker. The one-container trust model has a larger common privilege boundary than the historical split service. APK signatures establish identity/integrity against trusted pins, not benign content. Resource limits do not establish correctness for all hostile inputs. No arbitrary Android themes, gradients, animations or device-specific masks are promised.
+
+### Dependency scan and release gate
+
+The alpha.16.1 tested image reported 196 HIGH and 15 CRITICAL package-level findings (211 total). The CI gate for HIGH/CRITICAL findings with available fixes passed. These counts are not distinct confirmed application exploits, and the absence of a blocking finding does not prove safety. Previous review identified Pillow and libxml2 among affected packages; native parsers remain relevant risk surfaces. Rebuild against patched distribution packages when available and review RC scan results before stable publication. The remaining findings are not waived by this document. No independent audit or security certification is claimed.
+
+RC.1 changes version metadata and documentation, not application logic. CI and the live storage/key checks must pass before stable promotion. Keep the existing stable tag and production installation unchanged until explicitly approved.

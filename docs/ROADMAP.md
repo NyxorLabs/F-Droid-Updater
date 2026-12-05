@@ -13,12 +13,15 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | UPDATE-004 | GitHub release history, pre-release channels and exact tags | alpha.13.3 CI and user acceptance passed |
 | UPDATE-003 | Remove published applications and prune obsolete snapshots | alpha.13.3 user acceptance passed |
 | RELEASE-001 | Automated versioned image publication and corresponding license/source materials | alpha.12.1 CI and publication passed |
-| INSTALL-001 | TrueNAS Custom App acceptance | In progress; alpha.13.3 CI passed, user reports successful app upgrade; storage and signing identity verification pending |
-| WEB-001 | Compact public catalog, version/ABI selection, local icons and QR enlargement | alpha.15 CI passed; catalog behavior accepted, XML-only icon follow-up WEB-001B |
+| INSTALL-001 | TrueNAS Custom App acceptance | alpha.16.1 user confirms container upgrade, settings/apps retained and update succeeds; final before/after key and APK hash evidence pending |
+| WEB-001 | Compact public catalog, version/ABI selection, local icons and QR enlargement | alpha.16.1 CI and user acceptance passed |
 | WEB-001A | Resource-table icon fallback and signed icon HTTP validation | alpha.15 CI passed; PNG/WebP icons confirmed on TrueNAS |
 | ADMIN-004 | In-place APK discovery and result focus | alpha.15 CI and browser acceptance passed |
-| CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 user acceptance passed; XML-only icon follow-up |
-| WEB-001B | Confined static Android XML icon rendering | alpha.16 failed confined render integration; alpha.16.1 preload and diagnostic fix, CI pending |
+| CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 client acceptance passed; alpha.16.1 original XML icon confirmed in client |
+| WEB-001B | Confined static Android XML icon rendering | alpha.16.1 CI passed; user acceptance 6/6 including Lagrange in web and F-Droid |
+| SEC-001 | Release security review and dependency scan | alpha.16.1 CI gate passed; residual dependency findings documented; RC scan and explicit release risk review pending |
+| DOCS-001 | Current single-container installation and bilingual README | rc.1 documentation updated; acceptance pending |
+| RELEASE-002 | 2.1.0 stable | rc.1 CI and final TrueNAS acceptance pending; no latest promotion |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 
 ## ADMIN-SEC-001 — Administration access isolation
