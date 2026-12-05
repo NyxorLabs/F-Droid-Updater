@@ -21,16 +21,17 @@ class AdminTests(unittest.TestCase):
         self.config, self.bootstrap = base / "config", base / "bootstrap"
         self.config.mkdir()
         self.bootstrap.mkdir()
-        self.password = "a local test password"
+        self.password = "Local-Test1!"
         self.app = Admin(self.config, self.bootstrap, "admin", self.password)
         self.auth = "Basic " + base64.b64encode(("admin:" + self.password).encode()).decode()
         self.values = {"url": "https://fdroid.example.org/fdroid/repo", "name": "Test <name>",
                        "description": "Original APKs", "interval": "300", "csrf": self.app.csrf}
 
-    def request(self, path="/admin/", method="GET", auth=True, values=None, content_type="application/x-www-form-urlencoded"):
+    def request(self, path="/admin/", method="GET", auth=True, values=None, content_type="application/x-www-form-urlencoded", headers=None):
         data = urlencode(values or {}).encode()
         env = {"PATH_INFO": path, "REQUEST_METHOD": method, "CONTENT_LENGTH": str(len(data)),
                "CONTENT_TYPE": content_type, "wsgi.input": io.BytesIO(data)}
+        env.update(headers or {})
         if auth:
             env["HTTP_AUTHORIZATION"] = self.auth if auth is True else auth
         result = {}
@@ -232,3 +233,32 @@ class AdminTests(unittest.TestCase):
             "csrf": self.app.csrf, "id": removed.id})[0], "303")
         self.assertFalse(self.app.sources.read()[0].removed)
         self.assertTrue(self.app.sources.read()[0].enabled)
+
+
+    def test_password_policy(self):
+        for password in ("Test1!", "Test1_", "Test1-", "Test1@"):
+            self.assertIsInstance(Admin(self.config, self.bootstrap, "admin", password), Admin)
+        for password in ("Te1!", "test1!", "TEST1!", "Test!!", "Test12", "Test1?", "Test1!\n", "T1!" + "a"*126):
+            with self.subTest(password=password), self.assertRaises(ValueError):
+                Admin(self.config, self.bootstrap, "admin", password)
+
+    def test_admin_language_selection_cookie_and_post(self):
+        code, headers, body = self.request(headers={"HTTP_ACCEPT_LANGUAGE": "ru-RU,ru;q=0.9,en;q=0.8"})
+        self.assertEqual(code, "200")
+        self.assertEqual(headers["Content-Language"], "ru")
+        self.assertIn('<html lang="ru">', body)
+        self.assertIn("Настройки репозитория", body)
+        self.assertIn("Найти APK", body)
+        self.assertIn("Сохранить настройки", body)
+        code, headers, body = self.request(headers={"QUERY_STRING": "lang=en", "HTTP_ACCEPT_LANGUAGE": "ru"})
+        self.assertIn("fdroid_admin_lang=en", headers["Set-Cookie"])
+        self.assertIn("Repository settings", body)
+        self.assertIn('lang="en"', body)
+        headers = {"HTTP_COOKIE": "fdroid_admin_lang=ru", "HTTP_ACCEPT_LANGUAGE": "en"}
+        self.assertIn("Настройки репозитория", self.request(headers=headers)[2])
+        result = self.request("/admin/settings", "POST", values=dict(self.values, interval="0"), headers=headers)
+        self.assertEqual(result[0], "400")
+        self.assertIn("Интервал должен составлять", result[2])
+        self.assertEqual(self.request("/admin/settings", "POST", values=self.values, headers=headers)[0], "303")
+        self.assertIn("Test &lt;name&gt;", self.request(headers=headers)[2])
+        self.assertIn("Repository settings", self.request()[2])

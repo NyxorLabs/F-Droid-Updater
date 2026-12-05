@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-alpha.12.2 (development)
+
+- Russian and English administration interface, browser language detection, persistent language cookie, localized common errors and update statuses; retain technical details for unrecognized errors.
+- Administrator password policy: 6–128 printable characters, uppercase/lowercase ASCII letters, digit and one of !@#$%^&*-_. Existing environment passwords must meet the new policy. Use a longer unique password for exposed deployments.
+
 ## 2.1.0-alpha.12.1 (development)
 
 - Fix source collection for historical Debian control metadata. Verify files including the DSC against the authenticated exact-version APT Sources record, with strict Snapshot fallback and SHA-256 verification. Add regression tests for whitespace, version mismatches and modified files.

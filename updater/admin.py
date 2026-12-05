@@ -18,6 +18,7 @@ import time
 from urllib.parse import parse_qs
 
 from .apk import atomic_json, VerificationError
+from .admin_i18n import LANG, language, t, error
 from .github import GitHub, TransferError
 from .discover import inspect_selected
 from .sources import normalize_repository
@@ -50,8 +51,11 @@ class Admin:
     def __init__(self, config_dir, bootstrap, username, password, *, work=None, github=None):
         if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username):
             raise ValueError("Invalid administrator username")
-        if not isinstance(password, str) or not 12 <= len(password) <= 128 or any(ord(c) < 32 for c in password):
-            raise ValueError("Set FDROID_ADMIN_PASSWORD to 12–128 printable characters")
+        if (not isinstance(password, str) or not 6 <= len(password) <= 128
+                or not password.isprintable()
+                or not re.search(r"[A-Z]", password) or not re.search(r"[a-z]", password)
+                or not re.search(r"[0-9]", password) or not any(c in "!@#$%^&*-_" for c in password)):
+            raise ValueError("FDROID_ADMIN_PASSWORD: 6–128 printable characters, A-Z, a-z, 0-9 and one of !@#$%^&*-_ required")
         self.directory = Path(config_dir)
         self.bootstrap = Path(bootstrap)
         if self.directory.is_symlink() or not self.directory.is_dir():
@@ -95,7 +99,7 @@ class Admin:
         return hmac.compare_digest(hashlib.sha256(raw).digest(), self.expected)
 
     def respond(self, start, status, body, content_type="text/html; charset=utf-8", extra=()):
-        payload = body.encode("utf-8")
+        payload = t(body).encode("utf-8")
         headers = [("Content-Type", content_type), ("Content-Length", str(len(payload))),
                    ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                    ("Referrer-Policy", "no-referrer"),
@@ -117,21 +121,21 @@ class Admin:
                 ("gpg_fingerprint", "Trusted GPG fingerprint (optional)", "", 80, False),
             ]
             inputs = "".join(
-                f'<label>{label}<input name="{key}" value="{e(key)}" maxlength="{limit}" '
+                f'<label>{t(label)}<input name="{key}" value="{e(key)}" maxlength="{limit}" '
                 f'placeholder="{escape(hint, quote=True)}"{" required" if needed else ""}{" readonly" if app and locked and key in ("id", "signer_sha256") else ""}></label>'
                 for key, label, hint, limit, needed in fields)
             return (f'<form action="/admin/sources/save" method="post">'
                     f'<input type="hidden" name="csrf" value="{self.csrf}">'
                     f'<input type="hidden" name="original" value="{original}">'
-                    f'{inputs}<button type="submit">{"Save changes" if app else "Add source"}</button></form>')
-        output = [f'<section><h2>GitHub sources ({len(apps)})</h2>']
+                    f'{inputs}<button type="submit">{t("Save changes" if app else "Add source")}</button></form>')
+        output = [f'<section><h2>{t("GitHub sources")} ({len(apps)})</h2>']
         if not apps:
-            output.append("<p>No applications configured.</p>")
+            output.append(f'<p>{t("No applications configured.")}</p>')
         for app in apps:
-            label = escape(app.id + " · " + app.repository + (" · removed" if app.removed else " · paused" if not app.enabled else ""))
-            output.append(f'<details><summary>{label} · {len(app.patterns)} APK variant(s)</summary>')
+            label = escape(app.id + " · " + app.repository + (" · " + t("removed") if app.removed else " · " + t("paused") if not app.enabled else ""))
+            output.append(f'<details><summary>{label} · {len(app.patterns)} {t("APK variant(s)")}</summary>')
             if app.extra_patterns:
-                output.append("<p>Additional APK filters:</p><ul>" + "".join(
+                output.append(f'<p>{t("Additional APK filters:")}</p><ul>' + "".join(
                     f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul>")
             if not locked or self.worker is not None:
                 output.append(form(app))
@@ -140,25 +144,25 @@ class Admin:
                 output.append(f'<form action="/admin/sources/{action}" method="post">'
                               f'<input type="hidden" name="csrf" value="{self.csrf}">'
                               f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
-                              f'<button type="submit">{button}</button></form>')
+                              f'<button type="submit">{t(button)}</button></form>')
                 if locked and not app.removed:
-                    output.append("<p>Pausing keeps published APKs available.</p>")
+                    output.append(f'<p>{t("Pausing keeps published APKs available.")}</p>')
                     output.append(f'<form action="/admin/sources/remove" method="post">'
                                   f'<input type="hidden" name="csrf" value="{self.csrf}">'
                                   f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
                                   '<label><input style="width:auto" type="checkbox" name="confirm" value="yes" required>'
-                                  ' Remove this application and all its APK variants from the next public index.</label>'
-                                  '<button type="submit">Remove from repository</button></form>')
+                                  f' {t("Remove this application and all its APK variants from the next public index.")}</label>'
+                                  f'<button type="submit">{t("Remove from repository")}</button></form>')
                 elif app.removed:
-                    output.append("<p>Removed from future publications. Signer and version history are retained for restoration.</p>")
+                    output.append(f'<p>{t("Removed from future publications. Signer and version history are retained for restoration.")}</p>')
             output.append("</details>")
         if not locked or self.worker is not None:
-            output.append(f'<h3>Add application</h3><form action="/admin/discover" method="post">'
+            output.append(f'<h3>{t("Add application")}</h3><form action="/admin/discover" method="post">'
                           f'<input type="hidden" name="csrf" value="{self.csrf}">'
-                          '<label>GitHub URL<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
-                          '<button type="submit">Find APKs</button></form>'
-                          '<details><summary>Advanced: manual source</summary>' + form() + '</details>')
-        output.append("<p class=\"note\">Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import in the browser is pending.</p></section>")
+                          f'<label>{t("GitHub URL")}<input name="repository" required maxlength="256" placeholder="https://github.com/owner/app"></label>'
+                          f'<button type="submit">{t("Find APKs")}</button></form>'
+                          f'<details><summary>{t("Advanced: manual source")}</summary>' + form() + '</details>')
+        output.append(f'<p class="note">{t("Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import in the browser is pending.")}</p></section>')
         return "".join(output)
 
     def page(self, current, message="", apps=None, wizard=""):
@@ -177,8 +181,8 @@ class Admin:
         if re.fullmatch(r"[0-9a-f]{40}", revision):
             source += "/tree/" + revision
         return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>F-Droid Updater · Administration</title>
+<html lang="{LANG.get()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-Droid Updater · {t("Administration")}</title>
 <style>
 :root{{color-scheme:light dark;font:16px system-ui}}body{{margin:0}}main{{max-width:760px;margin:auto;padding:28px 18px}}
 header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}
@@ -187,20 +191,20 @@ label{{display:block;margin:14px 0 5px}}input,textarea,button{{font:inherit;box-
 input,textarea{{width:100%;padding:10px;border:1px solid #888;border-radius:7px;background:transparent}}
 button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:#357c45;color:white}}
 .note{{opacity:.85}}a{{color:inherit}}
-</style><main><header><h1>F-Droid Updater</h1>{"" if self.isolated else '<a href="/">Public repository</a>'}</header>
-<p>Administration / Управление</p><section><h2>Repository status</h2><p>{escape(status)}</p>
+</style><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
+<p>{t("Administration")}</p><section><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
 {controls}</section>
-<section><h2>Repository settings</h2><p role="status">{escape(message)}</p>
+<section><h2>{t("Repository settings")}</h2><p role="status">{escape(error(message))}</p>
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">
 <fieldset{disabled} style="border:0;padding:0;margin:0">
-<label for="url">Public HTTPS repository URL</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org/fdroid/repo" value="{e("url")}">
-<label for="name">Name</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
-<label for="description">Description</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
-<label for="interval">Update interval (seconds)</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
-<button type="submit">Save settings</button></fieldset></form></section>
+<label for="url">{t("Public HTTPS repository URL")}</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org/fdroid/repo" value="{e("url")}">
+<label for="name">{t("Name")}</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
+<label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
+<label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
+<button type="submit">{t("Save settings")}</button></fieldset></form></section>
 {wizard or self.source_panel(apps, self.identity_exists())}
-<footer><p><a href="{source}">Source code (GPL-3.0-only)</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">Release source materials and licenses</a></p></footer></main></html>"""
+<footer><p><a href="{source}">{t("Source code (GPL-3.0-only)")}</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">{t("Release source materials and licenses")}</a></p></footer></main></html>"""
 
     def discover(self, start, path, form):
         # Serialize network inspection without holding the settings lock.
@@ -224,14 +228,13 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
                     f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"> '
                     f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
                 wizard = (f'<section><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>'
-                          '<p>Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.</p>'
+                          f'<p>{t("Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.")}</p>'
                           '<form action="/admin/discover/add" method="post">'
                           f'<input type="hidden" name="csrf" value="{self.csrf}">'
                           f'<input type="hidden" name="ticket" value="{ticket}">{options}'
-                          '<label>Versions to retain<input name="keep_versions" type="number" min="1" max="100" value="3" required></label>'
-                          '<p>Adding trusts the verified certificate of the first APK (TOFU). '
-                          'Use only GitHub sources you trust.</p><button>Add application</button></form>'
-                          '<p><a href="/admin/">Cancel</a></p></section>')
+                          f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="3" required></label>'
+                          f'<p>{t("Adding trusts the verified certificate of the first APK (TOFU). Use only GitHub sources you trust.")}</p><button>{t("Add application")}</button></form>'
+                          f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
                 return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
             record = self.discovery.get(form["ticket"][0])
             if not record or time.monotonic() - record[0] >= 900:
@@ -268,28 +271,42 @@ button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:
             return ""
         active = self.worker.enabled()
         report = self.worker.status()
-        status = escape(str(report.get("status", "waiting" if active else "not started")))
-        message = escape(str(report.get("error", "")))
-        publication = escape(str(report.get("publication", "not attempted")))
+        status = escape(t(str(report.get("status", "waiting" if active else "not started"))))
+        message = escape(error(str(report.get("error", ""))))
+        publication = escape(t(str(report.get("publication", "not attempted"))))
         cleanup = escape(str(report.get("pruned_snapshots", 0)))
-        warning = escape(str(report.get("cleanup_warning", "")))
-        items = "".join(f'<li>{escape(name)}: {escape(str(value.get("status", "")))} '
-                        f'{escape(str(value.get("error", "")))}'
-                        + ("<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(str(v.get("status", "")))}</li>'
+        warning = escape(error(str(report.get("cleanup_warning", ""))))
+        items = "".join(f'<li>{escape(name)}: {escape(t(str(value.get("status", ""))))} '
+                        f'{escape(error(str(value.get("error", ""))))}'
+                        + ("<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(t(str(v.get("status", ""))))}</li>'
                            for v in value.get("variants", [])) + "</ul>" if value.get("variants") else "")
                         + "</li>" for name, value in report.get("applications", {}).items())
         label = "Check updates now" if active else "Start automatic updates"
-        return (f'<p>Update status: {status} · Publication: {publication}</p><p>{message}</p><p>Snapshots cleaned: {cleanup} {warning}</p>'
+        return (f'<p>{t("Update status")}: {status} · {t("Publication")}: {publication}</p><p>{message}</p><p>{t("Snapshots cleaned")}: {cleanup} {warning}</p>'
                 f'<ul>{items}</ul><form method="post" action="/admin/update">'
                 f'<input type="hidden" name="csrf" value="{self.csrf}">'
-                f'<button type="submit">{label}</button></form>'
-                '<p class="note">Refresh this page to see current progress.</p>')
+                f'<button type="submit">{t(label)}</button></form>'
+                f'<p class="note">{t("Refresh this page to see current progress.")}</p>')
 
     def identity_exists(self):
         path = self.bootstrap / "initialized"
         return path.exists() or path.is_symlink() or bool(self.worker and self.worker.enabled())
 
     def __call__(self, environ, start):
+        lang, selected = language(environ)
+        token = LANG.set(lang)
+        def localized_start(status, headers):
+            headers = list(headers)
+            headers.append(("Content-Language", lang))
+            if selected and status.startswith("200"):
+                headers.append(("Set-Cookie", f"fdroid_admin_lang={lang}; Path=/admin/; Max-Age=31536000; SameSite=Strict; HttpOnly"))
+            return start(status, headers)
+        try:
+            return self._request(environ, localized_start)
+        finally:
+            LANG.reset(token)
+
+    def _request(self, environ, start):
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")

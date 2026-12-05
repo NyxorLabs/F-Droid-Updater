@@ -19,7 +19,7 @@ class WebTests(unittest.TestCase):
         self.assets.mkdir()
         (self.assets / "index.html").write_text("public")
         (self.assets / "favicon.svg").write_text("<svg/>")
-        self.admin = Admin(self.paths["config"], self.paths["bootstrap"], "admin", "local test password")
+        self.admin = Admin(self.paths["config"], self.paths["bootstrap"], "admin", "Local-Test1!")
         self.web = WebApp(self.admin, self.paths["public"], self.assets)
 
     def request(self, path, method="GET", range_header=None, auth=False):
@@ -27,7 +27,7 @@ class WebTests(unittest.TestCase):
         if range_header:
             env["HTTP_RANGE"] = range_header
         if auth:
-            env["HTTP_AUTHORIZATION"] = "Basic " + base64.b64encode(b"admin:local test password").decode()
+            env["HTTP_AUTHORIZATION"] = "Basic " + base64.b64encode(b"admin:Local-Test1!").decode()
         result = {}
         def start(status, headers):
             result.update(status=status, headers=dict(headers))

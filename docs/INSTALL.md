@@ -95,3 +95,7 @@ Remove from repository requires confirmation and excludes all variants on the ne
 ### Development: versioned images (alpha.12)
 
 The main CI attempts publication on a new alpha/beta/rc VERSION after all tests and image scans pass. It creates a prerelease with exact source materials before uploading the tested image to GHCR. Use an explicit version tag, not latest. A manual workflow dispatch with publish_candidate enabled can retry an unpublished candidate; rerun failed jobs to retain the same tested image. Verify publication success before deploying the example Compose file. The current build targets amd64.
+
+### Development: administrator localization and password policy (alpha.12.2)
+
+The administration page supports Russian and English. Choose a language in the header; the browser preference is used initially and the selection is stored in a browser cookie. Common errors are translated; unrecognized technical details remain visible. Set FDROID_ADMIN_PASSWORD to 6–128 printable characters, including an ASCII uppercase letter, lowercase letter, digit and at least one of !@#$%^&*-_. Use a long unique password, preferably 12 or more characters. Existing passwords that do not meet the new policy must be changed before updating the container. In Compose YAML, escape a literal dollar sign as $$ when interpolation applies. Existing data and signing keys need no migration.
