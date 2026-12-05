@@ -96,6 +96,18 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             --user 568:568 --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
             fdroid-updater-integration python3 -m unittest discover -s integration -v
+      - name: Real APK and signed repository integration with arbitrary UID/GID
+        run: |
+          set -euo pipefail
+          for identity in 568:3000 1000:1000 12345:23456; do
+            docker run --rm --network none --read-only --cap-drop ALL \
+              --user "$identity" --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
+              fdroid-updater-integration python3 -m updater.runtime --exec python3 -c \
+              'import os,pwd,grp; assert pwd.getpwuid(os.getuid()).pw_gid == os.getgid(); assert grp.getgrgid(os.getgid()).gr_gid == os.getgid()'
+            docker run --rm --network none --read-only --cap-drop ALL \
+              --user "$identity" --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
+              fdroid-updater-integration python3 -m updater.runtime --exec python3 -m unittest discover -s integration -v
+          done
       - name: Build runtime
         run: docker build --pull --build-arg SOURCE_REVISION="$GITHUB_SHA" --label org.opencontainers.image.revision="$GITHUB_SHA" --tag fdroid-updater:ci .
       - name: Smoke test isolated runtime
@@ -266,6 +278,76 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18093/admin/)" = 404
           sudo test -f "$work/data/config/settings.json"
           sudo test -f "$work/repository/public/snapshots/candidate-cccccccccccccccccccccccccccccccc/fixture.apk"
+      - name: Arbitrary UID/GID without volumes and with mounted storage
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          password=$(python3 -c 'import secrets; print("Aa1!"+secrets.token_urlsafe(24))')
+          echo "::add-mask::$password"
+          cleanup() {
+            docker logs fdroid-uid-ci 2>&1 || true
+            docker rm -f fdroid-uid-ci >/dev/null 2>&1 || true
+            sudo rm -rf "$work"
+          }
+          trap cleanup EXIT
+          base=http://127.0.0.1:18095
+          wait_http() {
+            for i in $(seq 1 30); do
+              if curl -fsS "$base/health"; then return; fi
+              sleep 1
+            done
+            return 1
+          }
+          save_settings() {
+            curl -fsS -u "admin:$password" "$base/admin/" -o "$work/admin.html"
+            csrf=$(sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$work/admin.html" | sed -n '1p')
+            test "$(curl -sS -u "admin:$password" -o /dev/null -w '%{http_code}' \
+              --data-urlencode "csrf=$csrf" --data-urlencode "url=https://fdroid.example.org" \
+              --data-urlencode "name=UID test" --data-urlencode "description=Persistence" \
+              --data-urlencode "interval=300" "$base/admin/settings")" = 303
+          }
+          start() {
+            docker run -d --name fdroid-uid-ci --user "$identity" \
+              --cap-drop ALL --security-opt no-new-privileges:true \
+              -e FDROID_ADMIN_PASSWORD="$password" -p 127.0.0.1:18095:8080 "$@" fdroid-updater:ci
+            wait_http
+          }
+          for identity in 10001:10001 568:568 568:3000 1000:1000 12345:23456; do
+            start
+            save_settings
+            docker logs fdroid-uid-ci 2>&1 | grep -q 'WARNING:'
+            docker restart fdroid-uid-ci
+            wait_http
+            curl -fsS -u "admin:$password" "$base/admin/" -o "$work/restarted.html"
+            grep -q 'UID test' "$work/restarted.html"
+            docker rm -f fdroid-uid-ci
+            start --read-only --tmpfs /tmp:mode=1777
+            save_settings
+            docker logs fdroid-uid-ci 2>&1 | grep -q 'WARNING:'
+            docker rm -f fdroid-uid-ci
+          done
+          identity=12345:23456
+          mkdir "$work/data" "$work/repository"
+          sudo chown "$identity" "$work/data" "$work/repository"
+          sudo chmod 700 "$work/data" "$work/repository"
+          start --read-only --tmpfs /tmp:mode=1777 -v "$work/data:/data" -v "$work/repository:/data/repository"
+          save_settings
+          docker rm -f fdroid-uid-ci
+          start --read-only --tmpfs /tmp:mode=1777 -v "$work/data:/data" -v "$work/repository:/data/repository"
+          curl -fsS -u "admin:$password" "$base/admin/" -o "$work/recreated.html"
+          grep -q 'UID test' "$work/recreated.html"
+          sudo test -f "$work/data/config/settings.json"
+          sudo test -d "$work/repository/public"
+          docker rm -f fdroid-uid-ci
+          sudo chown 0:0 "$work/data"
+          if output=$(docker run --rm --network none --user "$identity" --read-only \
+            --tmpfs /tmp:mode=1777 -e FDROID_ADMIN_PASSWORD="$password" \
+            -v "$work/data:/data" fdroid-updater:ci 2>&1); then
+            echo "Unwritable volume was accepted" >&2
+            exit 1
+          fi
+          grep -q 'Storage /data' <<< "$output"
+          grep -q 'UID 12345 GID 23456' <<< "$output"
       - name: Reject invalid or conflicting admin ports
         run: |
           set -euo pipefail
@@ -304,6 +386,7 @@ jobs:
             test -s /usr/share/doc/fdroid-updater/LICENSES/AGPL-3.0-only.txt
             test -s /usr/share/doc/fdroid-updater/THIRD_PARTY_NOTICES.md
             test -s /usr/share/doc/python3-waitress/copyright
+            test -s /usr/share/doc/libnss-wrapper/copyright
             grep -q ZPL-2.1 /usr/share/doc/python3-waitress/copyright
             dpkg-query -W -f="\${binary:Package}\t\${Version}\t\${source:Package}\t\${source:Version}\n"
           '

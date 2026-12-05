@@ -51,6 +51,56 @@ def storage_directory(path, *, create=False):
                          "Grant this user write access to the mounted dataset in TrueNAS or Docker.") from None
 
 
+def mount_entries(mountinfo):
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if len(fields) < 7 or "-" not in fields:
+            continue
+        separator = fields.index("-")
+        if separator + 1 >= len(fields):
+            continue
+        target = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4]))
+        yield target, fields[separator + 1]
+
+
+def default_data_root(default=Path("/data"), temporary=Path("/tmp"), mountinfo=None):
+    """Fallback only for empty, unmounted image storage; never mask a broken volume."""
+    default = Path(default)
+    try:
+        storage_directory(default)
+        return default
+    except ValueError as original:
+        try:
+            if mountinfo is None:
+                mountinfo = Path("/proc/self/mountinfo").read_text()
+            entries = list(mount_entries(mountinfo))
+            if not any(target == Path("/") for target, _ in entries):
+                raise original
+            if any(target != Path("/") and (target == default or
+                   target.is_relative_to(default) or default.is_relative_to(target))
+                   for target, _ in entries):
+                raise original
+            # The pristine image contains only an empty repository directory.
+            # Do not silently hide existing state if the user changes UID.
+            if default.is_symlink() or set(p.name for p in default.iterdir()) - {"repository"}:
+                raise original
+            repository = default / "repository"
+            if repository.exists() and (repository.is_symlink() or any(repository.iterdir())):
+                raise original
+        except OSError:
+            raise original from None
+        fallback = Path(temporary) / f"fdroid-updater-data-{os.geteuid()}-{os.getegid()}"
+        if fallback.is_symlink():
+            raise ValueError("Unsafe temporary data directory")
+        fallback.mkdir(mode=0o700, exist_ok=True)
+        info = fallback.stat()
+        if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
+            raise ValueError("Temporary data directory must belong to the running UID and have mode 0700")
+        storage_directory(fallback)
+        print(f"WARNING: using temporary data directory {fallback}; mount /data for persistent settings and keys.", flush=True)
+        return fallback
+
+
 def persistent_mount(path, mountinfo=None):
     """Recognize bind mounts, named volumes and separately mounted ancestors."""
     if mountinfo is None:
@@ -59,17 +109,12 @@ def persistent_mount(path, mountinfo=None):
         except OSError:
             return None
     path = Path(path).resolve()
-    for line in mountinfo.splitlines():
-        fields = line.split()
-        if len(fields) < 6:
-            continue
-        target = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[4]))
-        if target != Path("/") and (path == target or path.is_relative_to(target)):
-            # tmpfs is not a suitable persistent storage mount.
-            separator = fields.index("-") if "-" in fields else -1
-            if separator > 0 and fields[separator + 1] not in ("tmpfs", "ramfs"):
-                return True
-    return False
+    matches = [(target, kind) for target, kind in mount_entries(mountinfo)
+               if path == target or path.is_relative_to(target)]
+    if not matches:
+        return None
+    target, kind = max(matches, key=lambda entry: len(entry[0].parts))
+    return target != Path("/") and kind not in ("tmpfs", "ramfs")
 
 
 def layout(data, repository=None):
@@ -304,8 +349,11 @@ def run_web():
     import threading
 
     port = admin_port(os.environ.get("FDROID_ADMIN_PORT"))
-    data = os.environ.get("FDROID_DATA_DIR", "/data")
-    paths = layout(data, os.environ.get("FDROID_REPOSITORY_DIR") or None)
+    explicit_data = os.environ.get("FDROID_DATA_DIR")
+    explicit_repository = os.environ.get("FDROID_REPOSITORY_DIR") or None
+    # Explicit paths must never fall back silently, even when they are unwritable.
+    data = explicit_data if explicit_data is not None else ("/data" if explicit_repository else default_data_root())
+    paths = layout(data, explicit_repository)
     print(f"Storage ready; UID={os.geteuid()} GID={os.getegid()}", flush=True)
     for root in (Path(data).resolve(), paths["public"].parent):
         if persistent_mount(root) is False:

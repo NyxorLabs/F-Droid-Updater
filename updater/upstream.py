@@ -7,6 +7,7 @@ import tempfile
 
 from .apk import VerificationError
 from .staging import sha256_file
+from .runtime import tool_identity_environment
 
 MAX_SIGNATURE = 65536
 MAX_KEY = 1024 * 1024
@@ -16,7 +17,8 @@ def required(app):
 
 def gpg_run(home, *args):
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-           "HOME": str(home), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+           "HOME": str(home), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+           **tool_identity_environment()}
     try:
         result = subprocess.run(["gpg", "--no-options", "--homedir", str(home),
                                  "--batch", "--no-tty", "--no-auto-key-retrieve",

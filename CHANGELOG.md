@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12.7 (development)
+
+- Support arbitrary nonzero numeric UID/GID using a private NSS identity for unknown users/groups; preserve sanitized tool environments for Java and GPG without changing kernel credentials or system account files.
+- Allow volume-less web startup with a private temporary data directory when the pristine image's default /data is unwritable. Never fall back for mounted, explicitly configured or populated storage; warn about nonpersistent data.
+- Keep default 10001:10001 and existing 568:568 support. Add integration and HTTP tests for mixed and previously unknown numeric identities, read-only root with tmpfs, and restart/recreation.
+
 ## 2.1.0-alpha.12.6 (development)
 
 - Support TrueNAS apps UID/GID 568:568 with a named non-root account and operator-provisioned writable persistent storage. Keep default image UID/GID 10001:10001 for compatibility.

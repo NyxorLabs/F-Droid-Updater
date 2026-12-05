@@ -3,10 +3,10 @@
 # Default: one named volume. Optionally add a second mount at /data/repository.
 services:
   updater:
-    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.12.6
+    image: ghcr.io/nyxorlabs/f-droid-updater:2.1.0-alpha.12.7
     restart: unless-stopped
     stop_grace_period: 30s
-    # Default image user is 10001:10001. TrueNAS may use 568:568 with writable mounts.
+    # Default image user is 10001:10001. Any nonzero UID:GID may be selected with writable mounts.
     # user: "568:568"
     read_only: true
     tmpfs: ["/tmp:mode=1777"]

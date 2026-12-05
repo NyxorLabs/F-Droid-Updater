@@ -17,6 +17,7 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 | OpenJDK | principally GPL-2.0 with Classpath exception, component-specific notices apply | External Java tools; https://openjdk.org/ |
 | GnuPG | principally GPL-3.0-or-later; component-specific notices apply | External signature verification tool; https://gnupg.org/ |
 | Waitress | ZPL-2.1; bundled wasyncore under Python-Rushing | WSGI server; https://github.com/Pylons/waitress ; https://packages.debian.org/trixie/python3-waitress ; full Debian copyright and license in `/usr/share/doc/python3-waitress/copyright` |
+| libnss-wrapper | See installed Debian copyright | Private NSS identity for arbitrary non-root UID/GID; https://packages.debian.org/trixie/libnss-wrapper ; full notice in `/usr/share/doc/libnss-wrapper/copyright` |
 | Debian packages and base-image layers | Multiple licenses | https://www.debian.org/ |
 
 These are principal upstream licensing families, not a complete package-level bill of materials. Exact versions, Debian patches, bundled code and applicable notices must be checked against the actual image. Preserve package copyright files and notices. GPL and AGPL texts are included in LICENSE and LICENSES/AGPL-3.0-only.txt. All original third-party copyright and license terms remain in effect. The OCI license label describes project-owned code, not every installed package.
