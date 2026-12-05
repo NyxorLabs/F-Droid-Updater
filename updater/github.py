@@ -8,7 +8,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .selection import select_asset
+from .selection import select_asset, release_allowed
+from .config import TAG_PATTERN, validate_release_policy
 
 MAX_APK_BYTES = 2 * 1024**3
 MAX_JSON_BYTES = 8 * 1024**2
@@ -93,10 +94,10 @@ class GitHub:
             self.sleep(delay)
         raise TransferError("No transfer attempts configured")
 
-    def release(self, repository):
+    def release_json(self, repository, suffix):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", repository):
             raise TransferError("Invalid GitHub repository")
-        url = f"https://api.github.com/repos/{repository}/releases/latest"
+        url = f"https://api.github.com/repos/{repository}/releases{suffix}"
 
         def request():
             req = Request(url, headers={
@@ -114,18 +115,51 @@ class GitHub:
                 release = json.loads(raw)
             except (ValueError, UnicodeError):
                 raise TransferError("Invalid GitHub release JSON") from None
-            if not isinstance(release, dict):
-                raise TransferError("Invalid GitHub release object")
             return release
 
         return self.retry(request)
 
+    def release(self, repository, tag=None):
+        if tag is not None and (not isinstance(tag, str) or not re.fullmatch(TAG_PATTERN, tag)):
+            raise TransferError("Invalid release tag")
+        suffix = "/latest" if tag is None else "/tags/" + quote(tag, safe="")
+        release = self.release_json(repository, suffix)
+        if not isinstance(release, dict) or (tag is not None and release.get("tag_name") != tag):
+            raise TransferError("Invalid GitHub release object")
+        return release
+
+    def releases(self, repository, page=1):
+        if type(page) is not int or not 1 <= page <= 10000:
+            raise TransferError("Invalid release page")
+        releases = self.release_json(repository, f"?per_page=20&page={page}")
+        if (not isinstance(releases, list) or len(releases) > 20
+                or any(not isinstance(item, dict) for item in releases)):
+            raise TransferError("Invalid GitHub release list")
+        return releases
+
+    def source_release(self, app):
+        validate_release_policy(app.release_channel, app.release_tag)
+        if app.release_channel == "stable":
+            return self.release(app.repository)
+        if app.release_channel == "fixed":
+            return self.release(app.repository, app.release_tag)
+        # GitHub's published release list order, not lexicographic tag order.
+        # Bound automatic scans; never silently switch to a different channel.
+        for page in range(1, 21):
+            items = self.releases(app.repository, page)
+            for item in items:
+                if release_allowed(app, item):
+                    return item
+            if len(items) < 20:
+                break
+        raise TransferError("No published release in the selected channel within the search limit")
+
     def latest(self, app):
-        release = self.release(app.repository)
+        release = self.source_release(app)
         return self.make_asset(app.repository, release, select_asset(app, release))
 
     def latest_variants(self, app):
-        release = self.release(app.repository)
+        release = self.source_release(app)
         assets = [self.make_asset(app.repository, release,
                                   select_asset(replace(app, asset_pattern=pattern, extra_patterns=()), release))
                   for pattern in app.patterns]
@@ -151,10 +185,12 @@ class GitHub:
         return Asset(asset_id, name, size, digest[7:].lower() if digest else None,
                      url, tag, repository)
 
-    def list_apks(self, repository):
-        release = self.release(repository)
-        if release.get("draft") is not False or release.get("prerelease") is not False:
-            raise TransferError("Only stable published releases are supported")
+    def list_apks(self, repository, tag=None):
+        release = self.release(repository) if tag is None else self.release(repository, tag)
+        if (release.get("draft") is not False or type(release.get("prerelease")) is not bool
+                or (tag is None and release["prerelease"])):
+            raise TransferError("Only published releases are supported" if tag is not None
+                                else "Only stable published releases are supported")
         items = release.get("assets")
         if not isinstance(items, list):
             raise TransferError("Release has no asset list")

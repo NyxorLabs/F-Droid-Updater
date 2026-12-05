@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.13 (development)
+
+- Browse published GitHub release history with pagination, tag, date and stable/pre-release labels before choosing APK variants.
+- Configure stable, pre-release-only, all published releases or an exact release tag per source; existing sources keep stable by default. Drafts remain excluded; all APK signature, versionCode and anti-rollback checks remain active.
+- Support editing the update channel of existing sources, preserving signer pins and variant slots. Fixed tags select one release, not historical backfill into an already newer repository.
+
 ## 2.1.0-alpha.12.7 (development)
 
 - Support arbitrary nonzero numeric UID/GID using a private NSS identity for unknown users/groups; preserve sanitized tool environments for Java and GPG without changing kernel credentials or system account files.

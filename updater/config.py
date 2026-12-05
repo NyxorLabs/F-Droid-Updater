@@ -6,6 +6,10 @@ import re
 import yaml
 
 
+RELEASE_CHANNELS = ("stable", "prerelease", "all", "fixed")
+TAG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}"
+
+
 class ConfigError(ValueError):
     """Invalid configuration."""
 
@@ -21,6 +25,8 @@ class App:
     enabled: bool = True
     extra_patterns: tuple[str, ...] = ()
     removed: bool = False
+    release_channel: str = "stable"
+    release_tag: str = ""
 
     @property
     def patterns(self):
@@ -47,7 +53,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
     for index, raw in enumerate(data["apps"], 1):
         if (not isinstance(raw, dict)
                 or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
-                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns", "removed"}):
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns", "removed", "release_channel", "release_tag"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -89,6 +95,17 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
             raise ConfigError(f"App {index}: removed must be boolean")
         if type(app.enabled) is not bool:
             raise ConfigError(f"App {index}: enabled must be boolean")
+        validate_release_policy(app.release_channel, app.release_tag)
         ids.add(app.id)
         result.append(app)
     return tuple(result)
+
+
+def validate_release_policy(channel, tag):
+    if channel not in RELEASE_CHANNELS or not isinstance(tag, str):
+        raise ConfigError("Invalid release channel")
+    if channel == "fixed":
+        if not re.fullmatch(TAG_PATTERN, tag):
+            raise ConfigError("A valid release tag is required for a fixed version")
+    elif tag:
+        raise ConfigError("Release tag is only allowed for a fixed version")

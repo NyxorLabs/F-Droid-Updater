@@ -9,6 +9,7 @@ from .config import ConfigError, parse_config
 from .upstream import required
 
 SOURCE_FIELDS = ("id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint")
+POLICY_FIELDS = ("release_channel", "release_tag")
 MAX_SOURCES = 200
 MAX_CONFIG = 256 * 1024
 
@@ -24,7 +25,7 @@ def normalize_repository(value):
 
 
 def source_from_form(values):
-    if set(values) != set(SOURCE_FIELDS):
+    if not set(SOURCE_FIELDS) <= set(values) or set(values) - set(SOURCE_FIELDS) - set(POLICY_FIELDS):
         raise ConfigError("Unexpected source fields")
     if any(not isinstance(value, str) for value in values.values()):
         raise ConfigError("Invalid source field")
@@ -35,6 +36,9 @@ def source_from_form(values):
     source["keep_versions"] = int(source["keep_versions"])
     source["signer_sha256"] = source["signer_sha256"].replace(":", "").lower() or None
     source["gpg_fingerprint"] = source["gpg_fingerprint"].replace(" ", "").upper() or None
+    # A tag may remain in the edit form after switching back to an automatic channel.
+    if source.get("release_channel", "stable") != "fixed":
+        source["release_tag"] = ""
     app = parse_config({"apps": [source]})[0]
     if not app.signer_sha256:
         raise ConfigError("Independently verified Android signer SHA-256 is required")
@@ -79,12 +83,15 @@ class Sources:
             previous = apps[matches[0]]
             if locked and (app.id != previous.id or app.signer_sha256 != previous.signer_sha256):
                 raise ConfigError("Published package ID and signing certificate cannot be changed")
-            apps[matches[0]] = replace(app, enabled=previous.enabled, extra_patterns=previous.extra_patterns, removed=previous.removed)
+            policy = {} if "release_channel" in values else {
+                "release_channel": previous.release_channel, "release_tag": previous.release_tag}
+            apps[matches[0]] = replace(app, enabled=previous.enabled, extra_patterns=previous.extra_patterns,
+                                       removed=previous.removed, **policy)
         else:
             apps.append(app)
         self.write(apps)
 
-    def add_discovered(self, new):
+    def add_discovered(self, new, *, update_policy=False):
         apps = list(self.read())
         for incoming in new:
             matches = [i for i, old in enumerate(apps) if old.id == incoming.id]
@@ -98,7 +105,8 @@ class Sources:
                 raise ConfigError("Existing APK variants require the same repository and Android signer")
             # Slot order is permanent: existing variant history must not move.
             additions = tuple(p for p in incoming.patterns if p not in previous.patterns)
-            apps[index] = replace(previous, extra_patterns=(*previous.extra_patterns, *additions))
+            policy = {"release_channel": incoming.release_channel, "release_tag": incoming.release_tag} if update_policy else {}
+            apps[index] = replace(previous, extra_patterns=(*previous.extra_patterns, *additions), **policy)
         self.write(apps)
 
     def set_removed(self, app_id, removed):

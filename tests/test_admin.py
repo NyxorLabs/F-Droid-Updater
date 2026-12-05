@@ -380,3 +380,42 @@ class AdminTests(unittest.TestCase):
         self.assertIn("Скачивание APK", body)
         self.assertIn("example.apk (2/5)", body)
         self.assertIn("1.0 / 2.0 MiB (50%)", body)
+
+
+    def test_history_picker_and_fixed_tag_persistence(self):
+        releases = [{"tag_name": "2.4.4", "draft": False, "prerelease": True,
+                     "published_at": "2026-12-02T06:43:34Z", "assets": [{"name": "app.apk"}]},
+                    {"tag_name": "hidden", "draft": True, "prerelease": True,
+                     "assets": [{"name": "app.apk"}]}]
+        form = {"csrf": self.app.csrf, "repository": "https://github.com/example/app/releases"}
+        with patch.object(self.app.github, "releases", return_value=releases) as lookup:
+            code, _, body = self.request("/admin/discover", "POST", values=dict(form, page="1"))
+            self.assertEqual(code, "200")
+            self.assertIn("2.4.4", body)
+            self.assertIn("Pre-release", body)
+            self.assertNotIn('value="hidden"', body)
+            lookup.assert_called_once_with("example/app", 1)
+        assets = [Asset(17, "app-2.4.4.apk", 1024, None, "", "2.4.4", "example/app")]
+        with patch.object(self.app.github, "list_apks", return_value=assets) as lookup:
+            code, _, body = self.request("/admin/discover", "POST", values=dict(form, tag="2.4.4"))
+            self.assertEqual(code, "200")
+            self.assertIn('value="fixed" selected', body)
+            lookup.assert_called_once_with("example/app", "2.4.4")
+        ticket, = self.app.discovery
+        app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
+        with patch("updater.admin.inspect_selected", return_value=[app]):
+            self.assertEqual(self.request("/admin/discover/add", "POST", values={
+                "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3",
+                "release_channel": "fixed"})[0], "303")
+        saved = self.app.sources.read()[0]
+        self.assertEqual((saved.release_channel, saved.release_tag), ("fixed", "2.4.4"))
+        self.assertEqual(self.source_save(original=saved.id, release_channel="all", release_tag="2.4.4")[0], "303")
+        saved = self.app.sources.read()[0]
+        self.assertEqual((saved.release_channel, saved.release_tag), ("all", ""))
+
+    def test_channel_validation_and_backward_compatible_source_edit(self):
+        self.assertEqual(self.source_save(release_channel="fixed", release_tag="")[0], "400")
+        self.assertEqual(self.source_save(release_channel="unknown")[0], "400")
+        self.assertEqual(self.source_save(release_channel="prerelease")[0], "303")
+        self.assertEqual(self.source_save(original="org.example.app", keep_versions="5")[0], "303")
+        self.assertEqual(self.app.sources.read()[0].release_channel, "prerelease")

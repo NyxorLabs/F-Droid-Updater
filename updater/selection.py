@@ -9,9 +9,22 @@ class SelectionError(ValueError):
     """No unambiguous supported asset."""
 
 
+def release_allowed(app: App, release: Mapping) -> bool:
+    if release.get("draft") is not False or type(release.get("prerelease")) is not bool:
+        return False
+    if app.release_channel == "stable":
+        return release["prerelease"] is False
+    if app.release_channel == "prerelease":
+        return release["prerelease"] is True
+    if app.release_channel == "fixed":
+        return release.get("tag_name") == app.release_tag
+    return app.release_channel == "all"
+
+
 def select_asset(app: App, release: Mapping) -> Mapping:
-    if release.get("draft") is not False or release.get("prerelease") is not False:
-        raise SelectionError("Only stable published releases are supported")
+    if not release_allowed(app, release):
+        raise SelectionError("Only stable published releases are supported" if app.release_channel == "stable"
+                             else "Release does not match the configured channel or tag")
     assets = release.get("assets")
     if not isinstance(assets, list):
         raise SelectionError("Release has no asset list")

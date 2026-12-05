@@ -170,3 +170,41 @@ class DownloadProgressTests(unittest.TestCase):
                   progress=lambda received, total: events.append((received, total)))
             self.assertEqual(events[0], (0, len(DATA)))
             self.assertEqual(events[-1], (len(DATA), len(DATA)))
+
+
+class ReleaseChannelTests(unittest.TestCase):
+    def item(self, tag, *, pre=False, draft=False):
+        result = json.loads(release().read())
+        result.update(tag_name=tag, prerelease=pre, draft=draft)
+        return result
+
+    def test_channels_and_draft_exclusion(self):
+        releases = [self.item("v3.0", draft=True), self.item("v2.4", pre=True),
+                    self.item("v2.3")]
+        for channel in ("all", "prerelease"):
+            api = Opener(Response(json.dumps(releases).encode()))
+            selected = client(api).latest(replace(APP, release_channel=channel))
+            self.assertEqual(selected.tag, "v2.4")
+            self.assertIn("per_page=20&page=1", api.requests[0].full_url)
+        api = Opener(Response(json.dumps(releases[-1]).encode()))
+        self.assertEqual(client(api).latest(APP).tag, "v2.3")
+        self.assertTrue(api.requests[0].full_url.endswith("/latest"))
+
+    def test_fixed_tag_and_pre_release_picker(self):
+        item = self.item("v2.4", pre=True)
+        for action in (lambda gh: gh.latest(replace(APP, release_channel="fixed", release_tag="v2.4")),
+                       lambda gh: gh.list_apks(APP.repository, "v2.4")[0]):
+            api = Opener(Response(json.dumps(item).encode()))
+            self.assertEqual(action(client(api)).tag, "v2.4")
+            self.assertTrue(api.requests[0].full_url.endswith("/tags/v2.4"))
+        with self.assertRaises(TransferError):
+            client(Opener(Response(json.dumps(self.item("v2.4", draft=True)).encode()))).list_apks(APP.repository, "v2.4")
+
+    def test_prerelease_pagination_and_no_fallback_to_stable(self):
+        api = Opener(Response(json.dumps([self.item("v2.3")] * 20).encode()),
+                     Response(json.dumps([self.item("v2.2", pre=True)]).encode()))
+        self.assertEqual(client(api).latest(replace(APP, release_channel="prerelease")).tag, "v2.2")
+        self.assertIn("page=2", api.requests[1].full_url)
+        with self.assertRaisesRegex(TransferError, "No published release"):
+            client(Opener(Response(json.dumps([self.item("v2.3")]).encode()))).latest(
+                replace(APP, release_channel="prerelease"))
