@@ -67,6 +67,20 @@ ADMIN_SCRIPT = """(() => {
   if (address && preview) {
     address.addEventListener('input', updatePreview);
   }
+  const refreshStatus = async () => {
+    const panel = document.getElementById('live-update-status');
+    if (!panel) return;
+    try {
+      const response = await fetch('/admin/status', {cache: 'no-store', credentials: 'same-origin'});
+      if (!response.ok) return;
+      panel.innerHTML = await response.text();
+    } catch (_) {
+      // Keep the last known state if the connection temporarily fails.
+    }
+  };
+  if (document.getElementById('live-update-status')) {
+    window.setInterval(refreshStatus, 3000);
+  }
   window.addEventListener('pageshow', reset);
   document.addEventListener('submit', event => {
     const form = event.target;
@@ -220,7 +234,7 @@ class Admin:
         headers = [("Content-Type", content_type), ("Content-Length", str(len(payload))),
                    ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                    ("Referrer-Policy", "no-referrer"),
-                   ("Content-Security-Policy", f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
+                   ("Content-Security-Policy", f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
         start(status, headers + list(extra))
         return [payload]
 
@@ -418,7 +432,7 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
         if self.worker and self.worker.enabled():
             self.worker.wake.set()
 
-    def update_panel(self):
+    def status_content(self):
         if self.worker is None:
             return ""
         active = self.worker.enabled()
@@ -426,19 +440,36 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
         status = escape(t(str(report.get("status", "waiting" if active else "not started"))))
         message = escape(error(str(report.get("error", ""))))
         publication = escape(t(str(report.get("publication", "not attempted"))))
+        phase = escape(t(str(report.get("phase", "")))) if report.get("status") == "running" else ""
         cleanup = escape(str(report.get("pruned_snapshots", 0)))
         warning = escape(error(str(report.get("cleanup_warning", ""))))
-        items = "".join(f'<li>{escape(name)}: {escape(t(str(value.get("status", ""))))} '
-                        f'{escape(error(str(value.get("error", ""))))}'
-                        + ("<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(t(str(v.get("status", ""))))}</li>'
-                           for v in value.get("variants", [])) + "</ul>" if value.get("variants") else "")
-                        + "</li>" for name, value in report.get("applications", {}).items())
-        label = "Check updates now" if active else "Start automatic updates"
-        return (f'<p>{t("Update status")}: {status} · {t("Publication")}: {publication}</p><p>{message}</p><p>{t("Snapshots cleaned")}: {cleanup} {warning}</p>'
-                f'<ul>{items}</ul><form method="post" action="/admin/update">'
+        items = []
+        for name, value in report.get("applications", {}).items():
+            item = f'<li>{escape(name)}: {escape(t(str(value.get("status", ""))))} '
+            item += escape(error(str(value.get("error", ""))))
+            if value.get("asset"):
+                item += f'<div>{escape(str(value["asset"]))} ({escape(str(value.get("slot", "")))}/{escape(str(value.get("slots", "")))})</div>'
+            total, received = value.get("total"), value.get("received")
+            if type(total) is int and type(received) is int and 0 <= received <= total and total > 0:
+                item += (f'<progress value="{received}" max="{total}" style="width:100%"></progress>'
+                         f'<div>{received / 1048576:.1f} / {total / 1048576:.1f} MiB ({received * 100 / total:.0f}%)</div>')
+            if value.get("variants"):
+                item += "<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(t(str(v.get("status", ""))))}</li>'
+                                        for v in value["variants"]) + "</ul>"
+            items.append(item + "</li>")
+        return (f'<p>{t("Update status")}: {status} · {t("Publication")}: {publication}</p>'
+                + (f'<p>{t("Current stage")}: {phase}</p>' if phase else "")
+                + f'<p>{message}</p><p>{t("Snapshots cleaned")}: {cleanup} {warning}</p><ul>{"".join(items)}</ul>')
+
+    def update_panel(self):
+        if self.worker is None:
+            return ""
+        label = "Check updates now" if self.worker.enabled() else "Start automatic updates"
+        return (f'<div id="live-update-status" aria-live="polite">{self.status_content()}</div>'
+                '<form method="post" action="/admin/update">'
                 f'<input type="hidden" name="csrf" value="{self.csrf}">'
                 f'<button type="submit">{t(label)}</button></form>'
-                f'<p class="note">{t("Refresh this page to see current progress.")}</p>')
+                f'<p class="note">{t("Status updates automatically.")}</p>')
 
     def identity_exists(self):
         path = self.bootstrap / "initialized"
@@ -462,7 +493,7 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/update"):
+        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -482,6 +513,10 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
             return self.respond(start, "401 Unauthorized", "Authentication required",
                                 "text/plain; charset=utf-8",
                                 [("WWW-Authenticate", 'Basic realm="F-Droid Updater", charset="UTF-8"')])
+        if path == "/admin/status":
+            if method != "GET":
+                return self.respond(start, "405 Method Not Allowed", "Method not allowed", extra=[("Allow", "GET")])
+            return self.respond(start, "200 OK", self.status_content())
         if path == "/admin/" and method == "GET":
             with self.lock:
                 try:

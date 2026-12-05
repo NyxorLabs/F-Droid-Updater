@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-alpha.12.5 (development)
+
+- Report live authenticated update stages and individual APK download progress; refresh only the status panel without losing unsaved form edits.
+- Reuse already authenticated APK bytes when the GitHub SHA-256 and size match the same variant's published inventory; retain signature, GPG and downgrade checks.
+- Log cycle stages and safe failure details for TrueNAS diagnostics.
+
 ## 2.1.0-alpha.12.4 (development)
 
 - Accept the public HTTPS site address in the administration settings and append /fdroid/repo automatically. Show a live preview of the resulting repository URL.

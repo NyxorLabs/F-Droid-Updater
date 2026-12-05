@@ -363,3 +363,20 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.save(dict(self.values, url=legacy, name="Legacy"))[0], "303")
         self.assertEqual(self.save(dict(self.values, url="https://fdroid.example.org"))[0], "400")
         self.assertEqual(self.app.read()["url"], legacy)
+
+
+    def test_live_status_requires_auth_and_localizes_progress(self):
+        from unittest.mock import Mock
+        worker = Mock()
+        worker.enabled.return_value = True
+        worker.status.return_value = {"status": "running", "phase": "downloading",
+            "applications": {"org.example.app": {"status": "downloading", "asset": "example.apk",
+                "slot": 2, "slots": 5, "received": 1048576, "total": 2097152}}}
+        self.app.worker = worker
+        self.assertEqual(self.request("/admin/status", auth=False)[0], "401")
+        self.assertEqual(self.request("/admin/status", "POST")[0], "405")
+        code, _, body = self.request("/admin/status", headers={"HTTP_ACCEPT_LANGUAGE": "ru"})
+        self.assertEqual(code, "200")
+        self.assertIn("Скачивание APK", body)
+        self.assertIn("example.apk (2/5)", body)
+        self.assertIn("1.0 / 2.0 MiB (50%)", body)

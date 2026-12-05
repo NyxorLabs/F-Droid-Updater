@@ -160,3 +160,13 @@ class StagingTests(unittest.TestCase):
             with self.assertRaises(TransferError):
                 stage(tmp, APP, asset("0" * 64), github)
             self.assertEqual(len(github.downloads.requests), 2)
+
+
+class DownloadProgressTests(unittest.TestCase):
+    def test_progress_reports_start_and_end(self):
+        with tempfile.TemporaryDirectory() as directory:
+            events = []
+            stage(Path(directory), APP, asset(), client(downloads=Opener(Response(DATA))),
+                  progress=lambda received, total: events.append((received, total)))
+            self.assertEqual(events[0], (0, len(DATA)))
+            self.assertEqual(events[-1], (len(DATA), len(DATA)))

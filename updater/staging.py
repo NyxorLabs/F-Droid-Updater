@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 from .github import CHUNK, TransferError
 
@@ -14,7 +15,7 @@ def sha256_file(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def stage(root, app, asset, client):
+def stage(root, app, asset, client, *, progress=None):
     # All directories are operator-controlled; no production repo mount is needed.
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -40,14 +41,23 @@ def stage(root, app, asset, client):
 
         def download():
             digest = hashlib.sha256()
+            received, last = 0, time.monotonic()
+            if progress:
+                progress(0, asset.size)
             temp = None
             receipt = None
             try:
                 with tempfile.NamedTemporaryFile(dir=directory, prefix=".download-", delete=False) as handle:
                     temp = Path(handle.name)
                     def write(chunk):
+                        nonlocal received, last
                         handle.write(chunk)
                         digest.update(chunk)
+                        received += len(chunk)
+                        now = time.monotonic()
+                        if progress and (now - last >= 1 or received == asset.size):
+                            progress(received, asset.size)
+                            last = now
                     client.transfer(asset, write)
                     handle.flush()
                     os.fsync(handle.fileno())

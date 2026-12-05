@@ -127,15 +127,17 @@ def identity(paths, config):
     return secret_dir, data, floor_path, floor["packages"], set(retired)
 
 
-def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: None):
+def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: None, on_phase=lambda *args: None):
     stop = stop or threading.Event()
     if not apps or any(not app.signer_sha256 for app in apps):
         raise ConfigError("Configure at least one pinned APK source")
     public = paths["public"]
+    on_phase("identity")
     secret_dir, data, floor_path, floor, retired = identity(paths, config)
     current = current_snapshot(public)
     if current is None and floor:
         raise RepositoryError("Published repository is missing; restore its storage")
+    on_phase("verifying_repository")
     existing = verify_current(current, data, apps, allow_empty=True) if current else {}
     high = variant_floor(existing, apps)
     removed_keys = {variant_key(app.id, slot) for app in apps if app.removed
@@ -166,6 +168,8 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 on_app(app.id, {"status": "paused"})
                 continue
             try:
+                on_phase("checking_releases")
+                on_app(app.id, {"status": "checking_releases"})
                 assets = (client.latest_variants(app) if len(app.patterns) > 1 else [client.latest(app)])
                 if len(assets) != len(app.patterns) or len({a.id for a in assets}) != len(assets):
                     raise SelectionError("APK variant selection is incomplete or ambiguous")
@@ -173,10 +177,25 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 for slot, asset in enumerate(assets):
                     if stop.is_set():
                         raise SchedulerError("Shutdown requested")
-                    path, digest, _ = stage(work / "downloads", app, asset, client)
-                    gpg_status = verify_release(app, asset, path, digest, client, paths["bootstrap"] / "upstream")
                     key = variant_key(app.id, slot)
                     versions = groups.setdefault(key, {})
+                    def progress(received, total):
+                        on_app(app.id, {"status": "downloading", "variants": list(results),
+                                        "asset": asset.name, "slot": slot + 1, "slots": len(assets),
+                                        "received": received, "total": total})
+                    on_phase("downloading")
+                    # Reuse only bytes in this slot's already authenticated inventory.
+                    # Digest-less releases still require a download; GPG policy remains enforced.
+                    known = versions.get(asset.digest) if asset.digest else None
+                    if known and known[2] == asset.size:
+                        path, digest = files[asset.digest], asset.digest
+                        progress(asset.size, asset.size)
+                    else:
+                        progress(0, asset.size)
+                        path, digest, _ = stage(work / "downloads", app, asset, client, progress=progress)
+                    on_app(app.id, {"status": "verifying_apk", "asset": asset.name,
+                                    "slot": slot + 1, "slots": len(assets), "variants": list(results)})
+                    gpg_status = verify_release(app, asset, path, digest, client, paths["bootstrap"] / "upstream")
                     record, status = select_update(app, versions, asset, path, digest)
                     if record is not None:
                         if key in floor and (record[3] < floor[key][3]
@@ -226,7 +245,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 shutil.copyfile(files[digest], target)
                 if target.stat().st_size != size or sha256_file(target) != digest:
                     raise RepositoryError("APK changed during publication")
+        on_phase("building_index")
         generate(work, secret_dir, config, expected, allow_empty=True)
+        on_phase("publishing")
         snapshots = public / "snapshots"
         if snapshots.is_symlink():
             raise RepositoryError("Unsafe snapshots directory")
@@ -299,9 +320,15 @@ def run_cycle(paths, config, apps, client, stop=None):
         def on_app(app, details):
             report["applications"][app] = details
             save()
+        def on_phase(phase):
+            report["phase"] = phase
+            save()
+            emit("managed_phase", phase=phase)
         save()
+        emit("managed_cycle_started", applications=len(apps))
         try:
-            report["publication"] = publish_cycle(paths, config, apps, client, stop, on_app)
+            report["publication"] = publish_cycle(paths, config, apps, client, stop, on_app, on_phase)
+            on_phase("cleaning")
             try:
                 report["pruned_snapshots"] = prune_snapshots(paths["public"])
             except (OSError, RepositoryError):
@@ -316,7 +343,9 @@ def run_cycle(paths, config, apps, client, stop=None):
             report["error"] = "Unexpected " + type(exc).__name__
         report["finished_at"] = int(time.time())
         save()
-        emit("managed_cycle_finished", status=report["status"], publication=report["publication"])
+        emit("managed_cycle_finished", status=report["status"], publication=report["publication"],
+             reason=report.get("error"), failures={k: v.get("error") for k, v in report["applications"].items()
+                                                if v.get("status") == "failed"})
         return report["status"] == "success"
 
 
