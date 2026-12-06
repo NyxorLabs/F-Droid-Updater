@@ -91,6 +91,8 @@ jobs:
             jq '[.[] | {RuleID,File,StartLine,EndLine,Commit,Fingerprint}]' "$report/findings.json"
           fi
           exit "$rc"
+      - name: Validate source publication script syntax
+        run: bash -n scripts/publish-source-materials.sh
       - name: Validate Compose
         run: |
           docker compose -f compose.yaml config --quiet
@@ -556,7 +558,11 @@ jobs:
           check_equal "Image ID" "$(docker image inspect "$image" --format '{{.Id}}')" "$(cat candidate/image-id.txt)"
           check_equal "Image revision" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" "$GITHUB_SHA"
           check_equal "Image version" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" "$(cat VERSION)"
-      - name: Publish exact corresponding source materials before the image
+      - name: Publish and verify public corresponding source materials
+        env:
+          GH_TOKEN: ${{ secrets.FDROID_SOURCES_TOKEN }}
+        run: bash scripts/publish-source-materials.sh
+      - name: Publish versioned release with source links
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -565,43 +571,36 @@ jobs:
           tag="v$version"
           image="ghcr.io/nyxorlabs/f-droid-updater:$version"
           identity=$(cat candidate/image-id.txt)
+          source_url="https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases/tag/$tag"
+          report_url="https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases/download/$tag/security-scan.json"
           prerelease=true
-          release_args=(--prerelease)
+          release_args=(--prerelease --latest=false)
           kind="Development prerelease"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             prerelease=false
             release_args=(--latest=false)
-            kind="Stable version"
+            kind="Stable release"
           fi
-          if gh release view "$tag" --json body,isDraft,isPrerelease,assets,tagName > candidate/existing-release.json 2>/dev/null; then
-            # A failed registry push can be retried against the same tested candidate.
-            jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" --argjson pre "$prerelease" \
-              '.isDraft == false and .isPrerelease == $pre and .tagName == $tag and (.body | contains($sha) and contains($id)) and
-               ([.assets[] | select(.name == "security-scan.json")] | length == 1) and
-               ([.assets[] | select(.name | startswith("debian-sources-"))] | length > 0) and
-               ([.assets[] | select(.name == "project-source-materials.tar.gz")] | length == 1)' \
+          if gh release view "$tag" --json body,isDraft,isPrerelease,tagName > candidate/existing-release.json 2>/dev/null; then
+            jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" --arg src "$source_url" --argjson pre "$prerelease" \
+              '.isDraft == false and .isPrerelease == $pre and .tagName == $tag and (.body | contains($sha) and contains($id) and contains($src))' \
               candidate/existing-release.json >/dev/null
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
             exit 0
           fi
-          mkdir -p source-materials
-          docker run --rm --user 0:0 --entrypoint python3 \
-            -v "$PWD/scripts/release-sources.py:/collect.py:ro" \
-            -v "$PWD/source-materials:/out" "$image" /collect.py /out
-          sudo chown -R "$(id -u):$(id -g)" source-materials
-          # Include exact build scripts and source tree plus installed copyright files.
-          mkdir -p source-materials/project
-          git archive "$GITHUB_SHA" | tar -xf - -C source-materials/project
-          docker run --rm --network none --entrypoint tar "$image" \
-            -c -C /usr/share doc > source-materials/installed-notices.tar
-          cp candidate/image-id.txt source-materials/
-          printf '%s\n' "$GITHUB_SHA" > source-materials/source-revision.txt
-          tar -czf source-materials/project-source-materials.tar.gz -C source-materials \
-            project installed-notices.tar installed-packages.tsv image-id.txt source-revision.txt
-          printf '%s %s\n\nTested source revision: %s\nTested image ID: %s\n\nContainer: %s\n\nExact Debian source packages are in the numbered archives. Project sources, build scripts, installed notices and package inventory are in project-source-materials.tar.gz. security-scan.json records the tested image dependency findings; an available HIGH/CRITICAL fix blocks CI, but unfixed findings remain a risk. The latest aliases are unchanged.\n' \
-            "$kind" "$version" "$GITHUB_SHA" "$identity" "$image" > candidate/release-notes.md
-          gh release create "$tag" source-materials/debian-sources-*.tar \
-            source-materials/project-source-materials.tar.gz candidate/security-scan.json --target "$GITHUB_SHA" \
+          {
+            printf '## %s %s\n\n' "$kind" "$version"
+            if [[ "$version" == "2.1.0" ]]; then
+              printf '%s\n\n' 'A single-container F-Droid repository for Docker and TrueNAS SCALE.'
+              printf '%s\n' '- Automatic GitHub APK updates and independent variants' '- Russian and English web interface' '- Signed repository indexes and original APK verification' '- Optional private administration port and persistent storage'
+              printf '\n'
+            fi
+            printf '## Docker\n\n%s\n\n' "$image"
+            printf '[Installation](https://github.com/NyxorLabs/F-Droid-Updater/blob/%s/README.md) · [Changelog](https://github.com/NyxorLabs/F-Droid-Updater/blob/%s/CHANGELOG.md)\n\n' "$GITHUB_SHA" "$GITHUB_SHA"
+            printf '## Source and security\n\n[Corresponding sources, build scripts, licenses and SHA256 checksums](%s) · [Security report](%s)\n\n' "$source_url" "$report_url"
+            printf 'Tested source revision: %s\n\nTested image ID: %s\n\nUnfixed dependency findings remain a risk. Latest aliases are not changed by this publication.\n' "$GITHUB_SHA" "$identity"
+          } > candidate/release-notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" \
             --title "F-Droid Updater $version" --notes-file candidate/release-notes.md "${release_args[@]}"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
       - name: Publish tested image without replacing existing tags

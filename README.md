@@ -121,6 +121,6 @@ docker compose ps
 
 ## Авторы и лицензия
 
-F-Droid Updater развивается **NyxorLabs**. Код проекта — [GPL-3.0-only](LICENSE). Сторонние компоненты сохраняют свои лицензии, включая fdroidserver (AGPL-3.0-or-later). Исходные материалы конкретной версии доступны в [Releases](https://github.com/NyxorLabs/F-Droid-Updater/releases). См. [уведомления о сторонних компонентах](THIRD_PARTY_NOTICES.md) и [условия распространения](docs/LICENSING.md).
+F-Droid Updater развивается **NyxorLabs**. Код проекта — [GPL-3.0-only](LICENSE). Сторонние компоненты сохраняют свои лицензии, включая fdroidserver (AGPL-3.0-or-later). Исходные материалы конкретной версии доступны по ссылке из [релиза приложения](https://github.com/NyxorLabs/F-Droid-Updater/releases). Начиная с 2.1.0 Stable они размещаются в [F-Droid-Updater-Sources](https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases); материалы ранее опубликованных версий остаются в их исходных релизах. См. [уведомления о сторонних компонентах](THIRD_PARTY_NOTICES.md) и [условия распространения](docs/LICENSING.md).
 
 Независимый проект, не связанный с официальным сервисом F-Droid. Распространяйте только APK, на которые у вас есть необходимые права.
