@@ -6,7 +6,7 @@
 - GitHub stable/all/prerelease/fixed channels, explicit certificate confirmation, version and signer pinning, independent APK variant histories and source-level failure isolation.
 - Compact catalog with APK-derived icons, QR onboarding, configurable bounded filename filters and source management.
 - Simplified installation files and bilingual user documentation; legacy deployment files remain available in v2.0.0.
-- Corresponding source archives, installed notices and security report are published separately, with public version-specific links and SHA256 validation before binary publication. Earlier release assets remain unchanged.
+- Corresponding source archives, installed notices and security report are published in technical sources-vVERSION prereleases in the same repository, with public version-specific links and SHA256 validation before binary publication. Earlier release assets remain unchanged.
 - Exact final candidate scan and real TrueNAS/Android acceptance remain required before separate stable publication approval. Registry tag 2.1.0 and latest are not published or promoted by a verification build.
 
 ## 2.1.0-rc.6.1.1 (release candidate)

@@ -121,6 +121,6 @@ First-use certificate verification requires an independently trusted source. CI 
 
 ## Authors and license
 
-F-Droid Updater is developed by **NyxorLabs**. Project code is [GPL-3.0-only](LICENSE). Third-party components retain their licenses, including fdroidserver (AGPL-3.0-or-later). Version-specific source materials are linked from each [application release](https://github.com/NyxorLabs/F-Droid-Updater/releases). Starting with 2.1.0 Stable they are hosted in [F-Droid-Updater-Sources](https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases); earlier published releases retain their original assets. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md).
+F-Droid Updater is developed by **NyxorLabs**. Project code is [GPL-3.0-only](LICENSE). Third-party components retain their licenses, including fdroidserver (AGPL-3.0-or-later). Version-specific source materials are linked from each [application release](https://github.com/NyxorLabs/F-Droid-Updater/releases). Starting with 2.1.0 Stable they are hosted in technical prereleases `sources-v<version>` in the same repository; earlier published releases retain their original assets. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md).
 
 This independent project is not affiliated with the official F-Droid service. Distribute only APKs for which you have the necessary rights.

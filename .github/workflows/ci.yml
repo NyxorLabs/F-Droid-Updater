@@ -558,9 +558,9 @@ jobs:
           check_equal "Image ID" "$(docker image inspect "$image" --format '{{.Id}}')" "$(cat candidate/image-id.txt)"
           check_equal "Image revision" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" "$GITHUB_SHA"
           check_equal "Image version" "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" "$(cat VERSION)"
-      - name: Publish and verify public corresponding source materials
+      - name: Publish and verify technical source release
         env:
-          GH_TOKEN: ${{ secrets.FDROID_SOURCES_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/publish-source-materials.sh
       - name: Publish versioned release with source links
         env:
@@ -571,8 +571,8 @@ jobs:
           tag="v$version"
           image="ghcr.io/nyxorlabs/f-droid-updater:$version"
           identity=$(cat candidate/image-id.txt)
-          source_url="https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases/tag/$tag"
-          report_url="https://github.com/NyxorLabs/F-Droid-Updater-Sources/releases/download/$tag/security-scan.json"
+          source_url="https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/sources-$tag"
+          report_url="https://github.com/NyxorLabs/F-Droid-Updater/releases/download/sources-$tag/security-scan.json"
           prerelease=true
           release_args=(--prerelease --latest=false)
           kind="Development prerelease"

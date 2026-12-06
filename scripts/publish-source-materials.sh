@@ -3,12 +3,12 @@
 set -euo pipefail
 umask 077
 
-SOURCE_REPO="NyxorLabs/F-Droid-Updater-Sources"
+SOURCE_REPO="NyxorLabs/F-Droid-Updater"
 test "${GITHUB_REPOSITORY:-}" = "NyxorLabs/F-Droid-Updater"
-test -n "${GH_TOKEN:-}" || { echo "FDROID_SOURCES_TOKEN is required" >&2; exit 1; }
+test -n "${GH_TOKEN:-}" || { echo "GITHUB_TOKEN is required" >&2; exit 1; }
 
 version=$(cat VERSION)
-tag="v$version"
+tag="sources-v$version"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+(\.[0-9]+)*)?$ ]]
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 identity=$(cat candidate/image-id.txt)
@@ -33,7 +33,7 @@ validate_metadata() {
   local json=$1 draft=$2
   jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" \
     --argjson draft "$draft" --arg scan "sha256:$scan_hash" '
-    .tag_name == $tag and .draft == $draft and
+    .tag_name == $tag and .draft == $draft and .prerelease == true and
     (.body | contains($sha) and contains($id)) and
     (.assets | length >= 4) and
     ([.assets[].name] | length == (unique | length)) and
@@ -76,13 +76,10 @@ if ! gh release view "$tag" --repo "$SOURCE_REPO" --json databaseId,isDraft > "$
   (cd source-materials && sha256sum debian-sources-*.tar project-source-materials.tar.gz security-scan.json > SHA256SUMS)
   printf 'Corresponding sources and notices for F-Droid Updater %s\n\nTested source revision: %s\nTested image ID: %s\n\nBinary: %s\nProject: https://github.com/NyxorLabs/F-Droid-Updater/tree/%s\n\nDownload all numbered Debian archives and project-source-materials.tar.gz for corresponding sources, build scripts and installed notices. security-scan.json records dependency findings for this image. SHA256SUMS verifies the assets. Materials are available without authentication or charge.\n' \
     "$version" "$GITHUB_SHA" "$identity" "$image" "$GITHUB_SHA" > "$work/notes.md"
-  branch=$(jq -er '.default_branch' <<< "$repo_info")
-  target=$(gh api "repos/$SOURCE_REPO/commits/$branch" --jq .sha)
-  [[ "$target" =~ ^[0-9a-f]{40}$ ]]
-  flags=(--draft --latest=false)
-  if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
-  gh release create "$tag" --repo "$SOURCE_REPO" --target "$target" \
-    --title "F-Droid Updater $version — corresponding sources" --notes-file "$work/notes.md" \
+  # Technical releases never qualify as the latest stable application release.
+  flags=(--draft --prerelease --latest=false)
+  gh release create "$tag" --repo "$SOURCE_REPO" --target "$GITHUB_SHA" \
+    --title "Source materials — F-Droid Updater $version" --notes-file "$work/notes.md" \
     "${flags[@]}" source-materials/debian-sources-*.tar source-materials/project-source-materials.tar.gz \
     source-materials/security-scan.json source-materials/SHA256SUMS
   gh release view "$tag" --repo "$SOURCE_REPO" --json databaseId,isDraft > "$work/view.json"
@@ -96,13 +93,15 @@ validate_metadata "$work/release.json" "$draft"
 gh release download "$tag" --repo "$SOURCE_REPO" --pattern SHA256SUMS --dir "$work"
 validate_manifest "$work/release.json" "$work/SHA256SUMS"
 if [[ "$draft" == true ]]; then
-  gh release edit "$tag" --repo "$SOURCE_REPO" --draft=false --latest=false
+  gh release edit "$tag" --repo "$SOURCE_REPO" --draft=false --prerelease --latest=false
 fi
 
 # Prove anonymous access before allowing the main release and registry push.
 curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' \
   "https://api.github.com/repos/$SOURCE_REPO/releases/tags/$tag" > "$work/public.json"
 validate_metadata "$work/public.json" false
+# A pre-existing tag must not point at another source revision.
+test "$(gh api "repos/$SOURCE_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
 curl -fsSL --retry 3 \
   "https://github.com/$SOURCE_REPO/releases/download/$tag/SHA256SUMS" -o "$work/public-sums"
 validate_manifest "$work/public.json" "$work/public-sums"
