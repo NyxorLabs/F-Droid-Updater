@@ -78,3 +78,20 @@ Keep third-party notices and required source materials in the release workflow. 
 | INSTALL-003 | F-04 private admin, exact stable image and Android acceptance | RC.6.1.1 private listener verified; maintainer confirmed no internet exposure and password rotation; exact 2.1.0 and physical Android pending |
 
 The 2.1.0 numeric candidate build is authorized, not publication. Stable release remains blocked until exact candidate acceptance (including review of its scan and physical Android), registry write-control confirmation and explicit publication approval.
+
+## 2.2.0 image-size optimization
+
+Baseline: 2.1.1-rc.2.1 on TrueNAS, amd64, source revision 4cd481b643a097774a8d1cbbcc9d7c0918f0b378, Docker image size 1,373,347,880 bytes, 436 installed Debian packages. Package Installed-Size and Docker image size are distinct metrics. Retain the single container, current storage layout, signing identity, existing signature and security checks, and exact corresponding-source publication. Do not remove individual package files to disguise dependencies from dpkg or the vulnerability scanner.
+
+| Task | Scope | Status |
+| --- | --- | --- |
+| SIZE-001 | Source and Dockerfile inventory | Done |
+| SIZE-002 | Actual image and package inventory | Done |
+| SIZE-003A | Prefer Munkres instead of SciPy for FontTools | alpha.1 implementation; CI and size measurement pending |
+| SIZE-003B | Evaluate headless Java alternative for APKSigner | Planned |
+| SIZE-004 | Evaluate unnecessary Androguard dependencies | Planned |
+| SIZE-005 | Evaluate JDK/build-runtime separation | Planned |
+| SIZE-006 | Evaluate remaining unused resources | Planned |
+| SIZE-007 | Compare exact images; full regression and TrueNAS/Android acceptance | Planned |
+
+Use separate versioned experiments and retain the existing CI tests and publication gates. The 600–800 MB target is exploratory, not a guaranteed result. Never update latest with a development prerelease.

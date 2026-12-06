@@ -21,6 +21,7 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 | libnss-wrapper | See installed Debian copyright | Private NSS identity for arbitrary non-root UID/GID; https://packages.debian.org/trixie/libnss-wrapper ; full notice in `/usr/share/doc/libnss-wrapper/copyright` |
 | Cairo | LGPL-2.1-or-later / MPL-1.1 | Native icon rendering; https://cairographics.org/ |
 | FontTools | MIT | Vector path parsing; https://github.com/fonttools/fonttools |
+| Munkres | See installed Debian copyright | Supported lightweight FontTools dependency alternative; https://packages.debian.org/trixie/python3-munkres ; full notice in `/usr/share/doc/python3-munkres/copyright` |
 | libseccomp | LGPL-2.1-only (see installed notice) | Linux syscall filter; https://github.com/seccomp/libseccomp |
 | Debian packages and base-image layers | Multiple licenses | https://www.debian.org/ |
 

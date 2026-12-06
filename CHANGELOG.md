@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.1 (development prerelease)
+
+- SIZE-003A: prefer Debian's supported python3-munkres alternative to python3-scipy for FontTools. Install the alternative before resolving runtime packages and fail the build if SciPy is installed. Preserve all runtime functionality and package/source accounting.
+- Record runtime image size, installed package count, and package inventory in CI, against the measured 2.1.1-rc.2.1 baseline (1,373,347,880 bytes, 436 installed packages). Keep existing signature, icon, HTTP, security, and license gates.
+- This is an experimental optimization, not a stable release. Actual savings and compatibility require verification.
+
 ## 2.1.1-rc.2.1 (release candidate)
 
 - Correct RGBA resize regression test for Pillow premultiplied-alpha rounding while still checking transparency and color; return a controlled error if persisted settings are invalid during icon upload.

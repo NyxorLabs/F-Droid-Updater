@@ -1,8 +1,14 @@
 ARG BASE_IMAGE=debian:13-slim
 FROM ${BASE_IMAGE} AS base
+# Choose the supported lightweight FontTools assignment-solver dependency
+# before APT resolves the rest of the runtime packages.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends python3-munkres \
     && apt-get install -y --no-install-recommends \
     python3 python3-yaml python3-waitress ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
+    && test "$(dpkg-query -W -f='${db:Status-Status}' python3-munkres)" = installed \
+    && test "$(dpkg-query -W -f='${db:Status-Status}' python3-scipy 2>/dev/null || true)" != installed \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin updater \
