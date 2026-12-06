@@ -17,26 +17,92 @@ class VariantConflict(ConfigError):
         super().__init__("Selected APKs share the same package and versionCode; select only one of those variants")
 
 
+# Generalize only version text actually reported by the inspected APK or
+# release tag. Keep the surrounding filename (including ABI) literal.
+NUMERIC_VERSION = r"[0-9]+(?:[._-][0-9]+)+"
+PRERELEASE = r"[._-](?i:alpha|beta|rc|test|nightly|preview|dev)(?:[._-]?[0-9]+(?:[._-][0-9]+)*)?"
+VERSION_RULE = NUMERIC_VERSION + "(?:" + PRERELEASE + ")?"
+ISSUE_VERSION = re.compile(
+    "(" + NUMERIC_VERSION + r")([._-]issue[._-][0-9]+)(" + PRERELEASE + ")",
+    re.IGNORECASE)
+
+
 def filename_rule(asset, info, assets):
-    # Replace only a single literal version token, retaining the variant suffix.
-    # Unknown naming schemes remain exact until manually edited.
-    tokens = sorted({info.version_name, asset.tag, asset.tag.removeprefix("v")},
-                    key=len, reverse=True)
+    # Unknown version conventions and ambiguous matches stay literal. Never
+    # infer an ABI, branch, issue number, or arbitrary filename wildcard.
+    tokens = sorted({info.version_name, asset.tag,
+                     asset.tag.removeprefix("v"), info.version_name.removeprefix("v")},
+                    key=lambda value: (-len(value), value))
     pattern = re.escape(asset.name)
     for token in tokens:
-        if not re.fullmatch(r"[0-9]+(?:[._-][0-9]+)+", token):
+        if not token:
             continue
         hits = list(re.finditer(r"(?<![0-9])" + re.escape(token) + r"(?![0-9])", asset.name))
-        if len(hits) == 1:
-            hit = hits[0]
-            pattern = (re.escape(asset.name[:hit.start()]) + r"[0-9]+(?:[._-][0-9]+)+"
-                       + re.escape(asset.name[hit.end():]))
+        if not hits:
+            continue
+        if len(hits) != 1:
             break
+        # The longest matching metadata token wins. Do not silently use a
+        # shorter numeric prefix of an unknown longer version.
+        normalized = token.removeprefix("v")
+        lead = "v" if token != normalized else ""
+        if re.fullmatch(VERSION_RULE, normalized):
+            rule = lead + VERSION_RULE
+        elif (issue := ISSUE_VERSION.fullmatch(normalized)):
+            # An issue-specific build is not interchangeable with another issue.
+            rule = lead + NUMERIC_VERSION + re.escape(issue[2]) + PRERELEASE
+        else:
+            break
+        hit = hits[0]
+        pattern = re.escape(asset.name[:hit.start()]) + rule + re.escape(asset.name[hit.end():])
+        break
     if sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
         pattern = re.escape(asset.name)
     if len(pattern) > 256 or sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
         raise SelectionError("Cannot derive an unambiguous filename filter")
     return pattern
+
+
+def review_patterns(candidates, evidence, names, submitted):
+    """Bind editable filters to the exact APKs already verified by the wizard."""
+    if len(submitted) != len(evidence) or not 1 <= len(submitted) <= 8:
+        raise ConfigError("Provide one filename filter for every inspected APK")
+    result = []
+    offset = 0
+    for app in candidates:
+        selected = [item[0] for item in evidence if item[2].package == app.id]
+        if len(selected) != len(app.patterns):
+            raise ConfigError("Incomplete certificate inspection")
+        patterns = tuple(submitted[offset:offset + len(selected)])
+        offset += len(selected)
+        for pattern, filename in zip(patterns, selected):
+            if not isinstance(pattern, str) or not 1 <= len(pattern) <= 256:
+                raise ConfigError("APK filename filter must contain 1 to 256 characters")
+            try:
+                matcher = re.compile(pattern)
+            except re.error as exc:
+                raise ConfigError("Invalid APK filename filter") from exc
+            if [name for name in names if matcher.fullmatch(name)] != [filename]:
+                raise ConfigError("Each filter must match only its inspected APK in this release")
+        result.append(replace(app, asset_pattern=patterns[0], extra_patterns=patterns[1:]))
+    if offset != len(submitted):
+        raise ConfigError("Incomplete certificate inspection")
+    return parse_config({"apps": [vars(app) for app in result]})
+
+
+def check_existing_filters(existing, incoming, names):
+    """Do not append a second slot that matches an existing slot's APK."""
+    by_id = {app.id: app for app in existing}
+    for app in incoming:
+        previous = by_id.get(app.id)
+        if previous is None:
+            continue
+        for pattern in app.patterns:
+            if pattern in previous.patterns:
+                continue
+            matched = {name for name in names if re.fullmatch(pattern, name)}
+            if any(re.fullmatch(old, name) for old in previous.patterns for name in matched):
+                raise ConfigError("New filter overlaps an existing variant; edit the existing source instead")
 
 
 def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk, *, evidence=None):

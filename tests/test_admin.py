@@ -147,7 +147,8 @@ class AdminTests(unittest.TestCase):
     def confirm_review(self, fingerprint="a"*64, **overrides):
         ticket = next(reversed(self.app.reviews))
         values = {"csrf": self.app.csrf, "ticket": ticket, "fingerprint": fingerprint,
-                  "confirm": "yes"}
+                  "confirm": "yes",
+                  "filter": [p for app in self.app.reviews[ticket][1] for p in app.patterns]}
         values.update(overrides)
         return self.request("/admin/discover/confirm", "POST", values=values)
 
@@ -173,6 +174,7 @@ class AdminTests(unittest.TestCase):
             self.assertIn("b"*64, body)
             self.assertIn("versionCode: 32", body)
             self.assertIn("app-1.0-arm64.apk", body)
+            self.assertIn('name="filter"', body)
             self.assertFalse(self.app.sources.path.exists())
             self.assertNotIn(ticket, self.app.discovery)
             review_ticket = next(iter(self.app.reviews))
@@ -183,8 +185,15 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(self.confirm_review(asset="18")[0], "400")
             self.assertEqual(self.confirm_review(release_channel="all")[0], "400")
             self.assertEqual(self.confirm_review(ticket=ticket)[0], "400")
+            self.assertEqual(self.confirm_review(filter=[])[0], "400")
+            self.assertEqual(self.confirm_review(filter="[")[0], "400")
+            self.assertEqual(self.confirm_review(filter=r".*\.apk")[0], "400")
+            self.assertEqual(self.confirm_review(filter=r"app-1\.0-x86\.apk")[0], "400")
             self.assertFalse(self.app.sources.path.exists())
-            self.assertEqual(self.confirm_review(":".join(["AA"]*32))[0], "303")
+            edited = r"app-[0-9.]+-arm64[.]apk"
+            self.assertEqual(self.confirm_review(":".join(["AA"]*32), filter=edited)[0], "303")
+            from dataclasses import replace
+            app = replace(app, asset_pattern=edited)
             self.assertEqual(inspect.call_count, 1)
         self.assertEqual(load_config(self.config / "apps.yml"), (app,))
         self.assertNotIn(review_ticket, self.app.reviews)
@@ -223,7 +232,8 @@ class AdminTests(unittest.TestCase):
         self.app.reviews["review"] = (
             time.monotonic(), (first, second),
             (("first.apk", "v1", ApkInfo(first.id, 1, "1", first.signer_sha256), "b"*64),
-             ("other.apk", "v1", ApkInfo(second.id, 1, "1", second.signer_sha256), "d"*64)), True)
+             ("other.apk", "v1", ApkInfo(second.id, 1, "1", second.signer_sha256), "d"*64)), True,
+            ("first.apk", "other.apk"))
         self.assertEqual(self.confirm_review()[0], "400")
         self.assertEqual(self.confirm_review(["c"*64, "a"*64])[0], "400")
         self.assertFalse(self.app.sources.path.exists())

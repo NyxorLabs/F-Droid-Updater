@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.3 (release candidate)
+
+- UPDATE-005 / AUD-02: generalize recognized numeric and prerelease version tokens in APK filenames, preserving surrounding literal text and issue identifiers. Unknown or ambiguous conventions retain exact filters with a warning.
+- Show editable filename filters in the certificate review and require each filter to match only its corresponding inspected APK among the original release's APKs. Do not modify existing slot order or append overlapping variants. Certificate pins and other reviewed settings remain protected.
+- Add regression tests for the audited beta transition, standard prerelease transitions, architecture separation, invalid or ambiguous filter edits and existing slot overlaps. Existing source configuration is not migrated automatically.
+- UPDATE-006 and UPDATE-007 remain pending; a failed source still blocks the publication cycle. Stable remains blocked.
+
 ## 2.1.0-rc.2 (release candidate)
 
 - SEC-002 / AUD-01: separate APK inspection from source persistence. Show exact inspected APK metadata and SHA-256 certificate/file digests. Require independently obtained expected certificate fingerprints and explicit confirmation.

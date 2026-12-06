@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 from .apk import atomic_json, VerificationError
 from .admin_i18n import LANG, language, t, error
 from .github import GitHub, TransferError
-from .discover import inspect_selected, VariantConflict
+from .discover import inspect_selected, VariantConflict, review_patterns, check_existing_filters
 from .sources import normalize_repository
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
@@ -512,8 +512,11 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 f'<p>{t("Inspect the selected APKs first. No source will be saved until you confirm the certificates.")}</p><button>{t("Check APKs")}</button></form>'
                 f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
 
-    def certificate_review(self, ticket, review, problem=""):
-        _, candidates, evidence, _ = review
+    def certificate_review(self, ticket, review, problem="", submitted=()):
+        _, candidates, evidence, _, _ = review
+        defaults = [pattern for app in candidates for pattern in app.patterns]
+        filters = iter(submitted if len(submitted) == len(defaults)
+                       and all(len(value) <= 256 for value in submitted) else defaults)
         alert = f'<p class="error" role="alert">{escape(problem)}</p>' if problem else ""
         sections = []
         for app in candidates:
@@ -521,10 +524,17 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             for name, tag, info, digest in evidence:
                 if info.package != app.id:
                     continue
+                pattern = next(filters)
+                warning = (f'<p class="note">{t("Exact filename filter: a future release may use a different name. Review or edit the filter.")}</p>'
+                           if app.release_channel != "fixed" and pattern == re.escape(name) else "")
                 details.append(
                     f'<div><strong>{escape(name)}</strong><p>{t("Release tag")}: {escape(tag)} · '
                     f'{t("APK version")}: {escape(info.version_name)} · versionCode: {info.version_code}</p>'
-                    f'<p>{t("APK SHA-256")}: <code>{escape(digest)}</code></p></div>')
+                    f'<p>{t("APK SHA-256")}: <code>{escape(digest)}</code></p>'
+                    f'<label>{t("APK filename filter (regular expression)")}'
+                    f'<input name="filter" value="{escape(pattern, quote=True)}" required maxlength="256" '
+                    'autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
+                    + warning + '</div>')
             sections.append(
                 f'<div class="trust-review"><h3>{escape(app.id)}</h3>'
                 f'<p>{t("GitHub repository")}: {escape(app.repository)} · '
@@ -539,6 +549,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 'autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>')
         return (f'<section id="certificate-review"><h2>{t("Confirm APK certificates")}</h2>{alert}'
                 f'<p>{t("A valid APK signature does not establish developer identity. Obtain the expected fingerprint independently; do not simply copy the observed value.")}</p>'
+                f'<p>{t("Each filename filter must match only its inspected APK in this release. Future filename changes may require editing the filter.")}</p>'
                 '<form action="/admin/discover/confirm" method="post">'
                 f'<input type="hidden" name="csrf" value="{self.csrf}">'
                 f'<input type="hidden" name="ticket" value="{escape(ticket, quote=True)}">'
@@ -546,7 +557,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 f'<label><input type="checkbox" style="width:auto" name="confirm" value="yes" required> '
                 f'{t("I independently checked every certificate fingerprint and trust these sources.")}</label>'
                 f'<button>{t("Add application")}</button></form>'
-                f'<p>{t("Review expires after 15 minutes. Only the inspected source settings can be saved.")}</p>'
+                f'<p>{t("Review expires after 15 minutes. Only filters matching the inspected APKs may be changed.")}</p>'
                 f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
 
     def discover(self, start, path, form):
@@ -598,7 +609,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                     self.reviews.pop(ticket, None)
                     review = None
                     raise ConfigError("Certificate review expired; inspect APKs again")
-                _, new, _, update_policy = review
+                _, new, evidence, update_policy, names = review
                 fingerprints = form.get("fingerprint", [])
                 if form.get("confirm") != ["yes"] or len(fingerprints) != len(new):
                     raise ConfigError("Confirm every certificate before saving")
@@ -609,11 +620,13 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         raise ConfigError("Expected certificate must be a SHA-256 fingerprint")
                     if not hmac.compare_digest(value.replace(":", "").lower(), app.signer_sha256):
                         raise ConfigError("Certificate fingerprint does not match the inspected APK")
+                new = review_patterns(new, evidence, names, form.get("filter", []))
                 with self.lock:
                     if self.identity_exists() and self.worker is None:
                         return self.respond(start, "409 Conflict", "Managed worker unavailable")
-                    # Re-read persisted sources under the lock. Existing pins
-                    # and variant ordering are enforced by add_discovered.
+                    # Do not silently duplicate a slot when rediscovering an
+                    # existing app with an improved filename rule.
+                    check_existing_filters(self.sources.read(), new, names)
                     self.sources.add_discovered(new, update_policy=update_policy)
                     self.reviews.pop(ticket, None)
                     self.notify_worker()
@@ -647,7 +660,8 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             if len(self.reviews) >= 8:
                 self.reviews.pop(next(iter(self.reviews)))
             ticket = secrets.token_urlsafe(24)
-            review = (now, new, tuple(evidence), "release_channel" in form or channel == "fixed")
+            review = (now, new, tuple(evidence), "release_channel" in form or channel == "fixed",
+                      tuple(asset.name for asset in record[1]))
             self.reviews[ticket] = review
             self.discovery.pop(form["ticket"][0], None)
             wizard = self.certificate_review(ticket, review)
@@ -656,7 +670,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             with self.lock:
                 current, apps = self.read(), self.sources.read()
             if path == "/admin/discover/confirm" and review:
-                wizard = self.certificate_review(form["ticket"][0], review, error(str(exc)))
+                wizard = self.certificate_review(form["ticket"][0], review, error(str(exc)), form.get("filter", []))
                 return self.respond(start, "400 Bad Request", self.page(current, apps=apps, wizard=wizard))
             if path == "/admin/discover/add" and record:
                 problem = error(str(exc))
@@ -788,18 +802,19 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             if len(raw) != length:
                 raise ValueError()
             form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=True,
-                            max_num_fields=16, encoding="utf-8", errors="strict")
+                            max_num_fields=24 if path == "/admin/discover/confirm" else 16,
+                            encoding="utf-8", errors="strict")
             expected = (set(FIELDS) if path == "/admin/settings" else
                         set(SOURCE_FIELDS) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
                         {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
-                        {"ticket"} | ({"fingerprint", "confirm"} & set(form)) if path == "/admin/discover/confirm" else
+                        {"ticket"} | ({"fingerprint", "confirm", "filter"} & set(form)) if path == "/admin/discover/confirm" else
                         set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
-            if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k not in ("asset", "fingerprint")):
+            if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k not in ("asset", "fingerprint", "filter")):
                 raise ValueError()
             if path == "/admin/discover" and len({"page", "tag", "release_channel"} & set(form)) > 1:
                 raise ValueError()
-            if "fingerprint" in form and len(form["fingerprint"]) > 8:
+            if len(form.get("fingerprint", [])) > 8 or len(form.get("filter", [])) > 8:
                 raise ValueError()
             if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
                 raise ValueError()

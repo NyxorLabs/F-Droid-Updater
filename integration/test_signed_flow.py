@@ -244,7 +244,7 @@ class SignedFlow(unittest.TestCase):
             self.assertIn("versionCode: 3", body)
             self.assertFalse(admin.sources.path.exists())
             ticket, = admin.reviews
-            confirmation = {"ticket": ticket, "confirm": "yes"}
+            confirmation = {"ticket": ticket, "confirm": "yes", "filter": inspected[0].asset_pattern}
             self.assertEqual(post("/admin/discover/confirm",
                                   dict(confirmation, fingerprint="0"*64))[0], "400")
             self.assertFalse(admin.sources.path.exists())

@@ -4,6 +4,14 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Exact filename filter: a future release may use a different name. Review or edit the filter.": "Фильтр точного имени: в следующем релизе имя может измениться. Проверьте или отредактируйте фильтр.",
+    "Each filename filter must match only its inspected APK in this release. Future filename changes may require editing the filter.": "Каждый фильтр должен совпадать только со своим проверенным APK в этом релизе. Если имена файлов изменятся, возможно, потребуется изменить фильтр.",
+    "Review expires after 15 minutes. Only filters matching the inspected APKs may be changed.": "Проверка действительна 15 минут. Изменять можно только фильтры, соответствующие проверенным APK.",
+    "Provide one filename filter for every inspected APK": "Укажите один фильтр имени для каждого проверенного APK",
+    "APK filename filter must contain 1 to 256 characters": "Фильтр имени APK должен содержать от 1 до 256 символов",
+    "Invalid APK filename filter": "Некорректный фильтр имени APK",
+    "Each filter must match only its inspected APK in this release": "Каждый фильтр должен совпадать только со своим проверенным APK в этом релизе",
+    "New filter overlaps an existing variant; edit the existing source instead": "Новый фильтр пересекается с существующим вариантом; измените существующий источник",
     "Check APKs": "Проверить APK",
     "Inspect the selected APKs first. No source will be saved until you confirm the certificates.": "Сначала проверьте выбранные APK. Источник будет сохранён только после подтверждения сертификатов.",
     "Confirm APK certificates": "Подтверждение сертификатов APK",
