@@ -603,9 +603,26 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.app.read()["url"], before)
         self.assertEqual(self.save(dict(self.values, url="https://other.example"))[0], "400")
         self.assertEqual(self.app.read()["url"], before)
-        self.assertIn('value="https://fdroid.example.org"', self.request()[2])
-        self.assertNotIn('required readonly', self.request()[2])
-        self.assertIn('name="confirm_url"', self.request()[2])
+        body = self.request()[2]
+        from html.parser import HTMLParser
+        class InputFields(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.fields = []
+            def handle_starttag(self, tag, attrs):
+                if tag == "input":
+                    self.fields.append(dict(attrs))
+        parser = InputFields()
+        parser.feed(body)
+        url_fields = [field for field in parser.fields if field.get("id") == "url"]
+        self.assertEqual(len(url_fields), 1)
+        self.assertEqual(url_fields[0]["value"], "https://fdroid.example.org")
+        self.assertNotIn("readonly", url_fields[0])
+        self.assertNotIn("disabled", url_fields[0])
+        self.assertTrue(any(field.get("name") == "confirm_url" for field in parser.fields))
+        for name in ("id", "signer_sha256"):
+            self.assertTrue(any(field.get("name") == name and "readonly" in field
+                                for field in parser.fields))
         self.app.worker.wake.clear()
         self.assertEqual(self.save(dict(self.values, url="https://other.example",
                                         confirm_url="no"))[0], "400")
