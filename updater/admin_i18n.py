@@ -5,6 +5,12 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "This description is shared across interface languages and is displayed as entered.": "Это общее описание для всех языков интерфейса. Оно отображается в том виде, в котором вы его ввели.",
+    "APK filename matching input exceeds limits": "Превышены ограничения входных данных фильтра имён APK",
+    "APK filename filter exceeded matching time limit": "Превышено время обработки фильтра имён APK",
+    "APK filename matching worker unavailable": "Процесс обработки фильтра имён APK недоступен",
+    "APK filename filter failed or exceeded resource limits": "Ошибка фильтра имён APK или превышение ресурсов",
+    "Invalid APK filename matching result": "Некорректный результат обработки фильтра имён APK",
     "Language": "Язык",
     "Administration navigation": "Навигация по админке",
     "Applications and sources": "Приложения и источники",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.6.1 (release candidate)
+
+- SEC-005 / final audit F-03: bound filename regex matching in selection, discovery review and existing-variant overlap checks using a short-lived worker with timeout and resource limits; translate failures to source or form errors.
+- UI-002 / F-06: remove duplicate primary filter editor from existing source settings. Preserve the current filter when saving general settings; retain compatibility with older forms.
+- DOCS-002 / F-02 and F-05: document single-writer registry requirements and shared operator-supplied repository descriptions; add explanatory UI text.
+- Add regression coverage for pathological regex, subsequent healthy matching, mixed signed-source publication, and settings save without filter. Final risk decision, private admin and exact stable/Android acceptance remain pending.
+
 ## 2.1.0-rc.6 (release candidate)
 
 - Record the RC.5.1 CI, dependency and corresponding-source publication review. Preserve the existing license and dependency scan gate; outstanding findings require explicit review before stable.

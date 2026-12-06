@@ -75,12 +75,14 @@ class Sources:
 
     def save(self, original, values, *, locked=False):
         apps = list(self.read())
-        app = source_from_form(values)
         if original:
             matches = [i for i, old in enumerate(apps) if old.id == original]
             if len(matches) != 1:
                 raise ConfigError("Source no longer exists")
             previous = apps[matches[0]]
+            # Existing settings forms omit the filter, so saving an older
+            # page cannot undo a separately saved variant filter.
+            app = source_from_form({"asset_pattern": previous.asset_pattern, **values})
             if locked and (app.id != previous.id or app.signer_sha256 != previous.signer_sha256):
                 raise ConfigError("Published package ID and signing certificate cannot be changed")
             policy = {} if "release_channel" in values else {
@@ -89,7 +91,7 @@ class Sources:
                                        removed=previous.removed, paused_variants=previous.paused_variants,
                                        removed_variants=previous.removed_variants, **policy)
         else:
-            apps.append(app)
+            apps.append(source_from_form(values))
         self.write(apps)
 
     def add_discovered(self, new, *, update_policy=False):

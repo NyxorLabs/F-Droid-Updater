@@ -761,9 +761,21 @@ class SignedFlow(unittest.TestCase):
                 self.assertFalse(managed_cycle(paths, config, [variant_app, second], mixed))
             self.assertEqual(managed_pointer.readlink(), before)
             self.assertEqual(read_status(paths["state"])["status"], "failed")
-            # Now publish only the successful source. False return means
-            # incomplete cycle and accelerated retry, not publication failure.
-            self.assertFalse(managed_cycle(paths, config, [variant_app, second], mixed))
+            # A real bounded regex failure is a source failure, not a global
+            # failure. Reuse the same signed fixtures and keep its old floor.
+            from updater.selection import select_asset
+            class SlowFilterClient(MixedClient):
+                def latest_variants(self, selected):
+                    select_asset(selected, {"draft": False, "prerelease": False,
+                        "assets": [{"name": "a"*80 + ".apk"}]})
+                    return super().latest_variants(selected)
+            slow = SlowFilterClient(mixed.pairs, second_next, second_new)
+            bad_filter = replace(variant_app, asset_pattern=r"(a+)+b\.apk",
+                                 release_channel="stable", release_tag="")
+            self.assertFalse(managed_cycle(paths, config, [bad_filter, second], slow))
+            self.assertIn("APK filename filter", read_status(paths["state"])["applications"][PACKAGE]["error"])
+            # Healthy source was published while the rejected package was preserved.
+            # False means incomplete cycle and accelerated retry, not publication failure.
             self.assertNotEqual(managed_pointer.readlink(), before)
             after = verify_current(managed_pointer.resolve(), managed_identity, [variant_app, second])
             self.assertEqual(after[PACKAGE], previous[PACKAGE])

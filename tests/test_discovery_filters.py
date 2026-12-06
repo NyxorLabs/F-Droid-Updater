@@ -85,3 +85,38 @@ class DiscoveryFilterTests(unittest.TestCase):
             select_asset(app, {"draft": False, "prerelease": True, "assets": [
                 {"name": "sample-1.2.3-beta.2-arm64.apk"},
                 {"name": "sample-1.2.3-beta.3-arm64.apk"}]})
+
+
+    def test_resource_limited_filter_is_rejected_without_hanging(self):
+        from time import monotonic
+        from updater.filter_match import matching_indices, FilterError
+        pattern = r"(a+)+b\.apk"
+        name = "a"*80 + ".apk"
+        start = monotonic()
+        with self.assertRaisesRegex(FilterError, "time limit|resource limits"):
+            matching_indices(pattern, [name])
+        self.assertLess(monotonic() - start, 8)
+        self.assertEqual(matching_indices(r"normal\.apk", ["normal.apk", name]), [0])
+
+    def test_selection_and_review_translate_worker_failure(self):
+        from unittest.mock import patch
+        from updater.filter_match import FilterError
+        app = App("org.example.sample", "example/sample", r"a\.apk", 3, "a"*64)
+        evidence = (("a.apk", "v1", info("1"), "b"*64),)
+        failure = FilterError("APK filename filter exceeded matching time limit")
+        with patch("updater.selection.matching_indices", side_effect=failure):
+            with self.assertRaisesRegex(SelectionError, "time limit"):
+                select_asset(app, {"draft": False, "prerelease": False, "assets": [{"name": "a.apk"}]})
+        with patch("updater.discover.matching_indices", side_effect=failure):
+            with self.assertRaisesRegex(ConfigError, "time limit"):
+                review_patterns((app,), evidence, ("a.apk",), [r"a\.apk"])
+            with self.assertRaisesRegex(ConfigError, "time limit"):
+                check_existing_filters((app,), (replace(app, asset_pattern=r"a[.]apk"),), ("a.apk",))
+
+    def test_matching_worker_preserves_python_regex_and_bounds_input(self):
+        from updater.filter_match import matching_indices, FilterError
+        self.assertEqual(matching_indices(r"(ab)\1\.apk", ["abab.apk", "abcd.apk"]), [0])
+        self.assertEqual(matching_indices(r"(?i:apk)\.apk", ["APK.apk", "bad.apk"]), [0])
+        for names in (["x"]*1001, ["a"*1025]):
+            with self.assertRaisesRegex(FilterError, "input exceeds limits"):
+                matching_indices(".*", names)

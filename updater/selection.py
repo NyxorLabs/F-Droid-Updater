@@ -3,6 +3,7 @@ from collections.abc import Mapping
 import re
 
 from .config import App
+from .filter_match import FilterError, matching_indices
 
 
 class SelectionError(ValueError):
@@ -37,8 +38,11 @@ def select_asset(app: App, release: Mapping) -> Mapping:
         if isinstance(item, Mapping)
         and isinstance(item.get("name"), str)
         and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*\.apk", item["name"])
-        and re.fullmatch(app.asset_pattern, item["name"])
     ]
+    try:
+        matches = [matches[i] for i in matching_indices(app.asset_pattern, [item["name"] for item in matches])]
+    except FilterError as exc:
+        raise SelectionError(str(exc)) from exc
     if len(matches) != 1:
         raise SelectionError(f"{app.id}: expected exactly one matching APK, found {len(matches)}")
     return matches[0]

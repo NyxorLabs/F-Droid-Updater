@@ -9,6 +9,7 @@ from .apk import inspect_apk, VerificationError
 from .config import App, ConfigError, parse_config
 from .staging import stage, sha256_file
 from .selection import SelectionError
+from .filter_match import FilterError, matching_indices
 
 
 class VariantConflict(ConfigError):
@@ -56,10 +57,14 @@ def filename_rule(asset, info, assets):
         hit = hits[0]
         pattern = re.escape(asset.name[:hit.start()]) + rule + re.escape(asset.name[hit.end():])
         break
-    if sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
-        pattern = re.escape(asset.name)
-    if len(pattern) > 256 or sum(bool(re.fullmatch(pattern, item.name)) for item in assets) != 1:
-        raise SelectionError("Cannot derive an unambiguous filename filter")
+    names = [item.name for item in assets]
+    try:
+        if len(pattern) > 256 or len(matching_indices(pattern, names)) != 1:
+            pattern = re.escape(asset.name)
+        if len(pattern) > 256 or len(matching_indices(pattern, names)) != 1:
+            raise SelectionError("Cannot derive an unambiguous filename filter")
+    except FilterError as exc:
+        raise SelectionError(str(exc)) from exc
     return pattern
 
 
@@ -79,10 +84,10 @@ def review_patterns(candidates, evidence, names, submitted):
             if not isinstance(pattern, str) or not 1 <= len(pattern) <= 256:
                 raise ConfigError("APK filename filter must contain 1 to 256 characters")
             try:
-                matcher = re.compile(pattern)
-            except re.error as exc:
-                raise ConfigError("Invalid APK filename filter") from exc
-            if [name for name in names if matcher.fullmatch(name)] != [filename]:
+                matches = [names[i] for i in matching_indices(pattern, names)]
+            except FilterError as exc:
+                raise ConfigError(str(exc)) from exc
+            if matches != [filename]:
                 raise ConfigError("Each filter must match only its inspected APK in this release")
         result.append(replace(app, asset_pattern=patterns[0], extra_patterns=patterns[1:]))
     if offset != len(submitted):
@@ -100,8 +105,12 @@ def check_existing_filters(existing, incoming, names):
         for pattern in app.patterns:
             if pattern in previous.patterns:
                 continue
-            matched = {name for name in names if re.fullmatch(pattern, name)}
-            if any(re.fullmatch(old, name) for old in previous.patterns for name in matched):
+            try:
+                matched = [names[i] for i in matching_indices(pattern, names)]
+                overlap = any(matching_indices(old, matched) for old in previous.patterns)
+            except FilterError as exc:
+                raise ConfigError(str(exc)) from exc
+            if overlap:
                 raise ConfigError("New filter overlaps an existing variant; edit the existing source instead")
 
 

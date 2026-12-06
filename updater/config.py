@@ -96,7 +96,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
             raise ConfigError(f"App {index}: invalid asset pattern")
         try:
             re.compile(app.asset_pattern)
-        except re.error as exc:
+        except (re.error, OverflowError, RecursionError) as exc:
             raise ConfigError(f"App {index}: invalid regular expression") from exc
         if type(app.keep_versions) is not int or not 1 <= app.keep_versions <= 100:
             raise ConfigError(f"App {index}: keep_versions must be an integer from 1 to 100")
@@ -112,7 +112,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
         for pattern in app.extra_patterns:
             try:
                 re.compile(pattern)
-            except re.error as exc:
+            except (re.error, OverflowError, RecursionError) as exc:
                 raise ConfigError(f"App {index}: invalid additional APK filter") from exc
         if len(set(app.patterns)) != len(app.patterns):
             raise ConfigError(f"App {index}: duplicate APK filters")

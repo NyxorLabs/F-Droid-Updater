@@ -344,6 +344,26 @@ class AdminTests(unittest.TestCase):
         self.assertTrue(replacement.identity_exists())
 
 
+    def test_general_settings_without_filter_preserve_current_slot(self):
+        self.assertEqual(self.source_save()[0], "303")
+        initial, = self.app.sources.read()
+        # Simulate an existing source settings page opened before a variant edit.
+        values = self.source_values(original=initial.id, keep_versions="5")
+        del values["asset_pattern"]
+        self.app.sources.manage_variant(initial.id, 1, "save", pattern=r"new-[0-9]+\.apk")
+        self.assertEqual(self.request("/admin/sources/save", "POST", values=values)[0], "303")
+        saved, = self.app.sources.read()
+        self.assertEqual(saved.asset_pattern, r"new-[0-9]+\.apk")
+        self.assertEqual(saved.keep_versions, 5)
+        body = self.request()[2]
+        # Only the manual new-source form still has asset_pattern.
+        self.assertEqual(body.count('name="asset_pattern"'), 1)
+        self.assertIn('name="pattern" value="new-[0-9]+\\.apk"', body)
+        self.assertIn('id="description-help"', body)
+        values["original"] = ""
+        self.assertEqual(self.request("/admin/sources/save", "POST", values=values)[0], "400")
+        self.assertEqual(self.app.sources.read(), (saved,))
+
     def test_variant_management_preserves_slots_and_source_policy(self):
         from dataclasses import replace
         self.assertEqual(self.source_save(asset_pattern=r"primary-.*\.apk")[0], "303")

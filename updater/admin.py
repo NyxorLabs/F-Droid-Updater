@@ -392,6 +392,10 @@ class Admin:
                 ("signer_sha256", "Trusted Android signer SHA-256", "", 95, True),
                 ("gpg_fingerprint", "Trusted GPG fingerprint (optional)", "", 80, False),
             ]
+            # Existing source filters are managed only in their permanent
+            # variant slots. Do not send a stale hidden copy with settings.
+            if app:
+                fields = [field for field in fields if field[0] != "asset_pattern"]
             inputs = "".join(
                 f'<label>{t(label)}<input name="{key}" value="{e(key)}" maxlength="{limit}" '
                 f'placeholder="{escape(hint, quote=True)}"{" required" if needed else ""}{" readonly" if app and locked and key in ("id", "signer_sha256") else ""}></label>'
@@ -558,7 +562,8 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 <p class="note" id="url-help">{t("Enter the HTTPS address of your site. The repository path is added automatically. Existing full repository URLs are also accepted.")}</p>
 <p class="note">{t("Repository URL")}: <output id="repository-url" for="url">{e("url") if values["url"] else "—"}</output></p>
 <label for="name">{t("Name")}</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
-<label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3">{e("description")}</textarea>
+<label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3" aria-describedby="description-help">{e("description")}</textarea>
+<p class="note" id="description-help">{t("This description is shared across interface languages and is displayed as entered.")}</p>
 <label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
 <button type="submit">{t("Save settings")}</button></fieldset></form></section>
 <div id="source-workflow" data-wizard="{str(bool(wizard)).lower()}">{wizard or self.source_panel(apps, self.identity_exists())}</div>
@@ -900,7 +905,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                             max_num_fields=24 if path == "/admin/discover/confirm" else 16,
                             encoding="utf-8", errors="strict")
             expected = (set(FIELDS) if path == "/admin/settings" else
-                        set(SOURCE_FIELDS) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
+                        (set(SOURCE_FIELDS) - ({"asset_pattern"} if "asset_pattern" not in form and form.get("original", [""])[0] else set())) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
                         {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
                         {"ticket"} | ({"fingerprint", "confirm", "filter"} & set(form)) if path == "/admin/discover/confirm" else
