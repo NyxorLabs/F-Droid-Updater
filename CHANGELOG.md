@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.3.2 (release candidate)
+
+- UPDATE-007 / AUD-02: isolate each managed package's candidate variants. Preserve the full authenticated previous package inventory on selection, transfer or APK verification failure while allowing other verified sources to publish.
+- Preserve atomic signed snapshot publication and original per-slot publication floors. An all-failed or globally invalid cycle cannot publish; unchanged partial cycles do not churn snapshots.
+- Report partial cycles and retained APK counts, preserve last fully successful timestamp, and retry failed sources using the existing short retry interval.
+- Distinguish local staging write errors from network retry errors so storage failures still abort publication. Add real signed mixed-source, variant rollback, recovery and global failure regression tests. Legacy preview workflows remain unchanged.
+
 ## 2.1.0-rc.3.1 (release candidate)
 
 - UPDATE-006 / AUD-03: edit, pause, resume, explicitly remove and restore individual managed APK variants. Adding still uses the verified discovery wizard.

@@ -24,8 +24,8 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | RELEASE-002 | 2.1.0 stable | rc.1.2 CI and storage acceptance passed; independent audit NO-GO; stable blocked |
 | SEC-002 | AUD-01: explicit certificate review before saving discovered sources | rc.2 CI passed; final independent acceptance deferred |
 | UPDATE-005 | AUD-02: prerelease filename filters | rc.3 CI and publication passed; final acceptance deferred |
-| UPDATE-006 | AUD-03: variant lifecycle | rc.3.1 implementation; CI and final acceptance pending |
-| UPDATE-007 | AUD-02: independent source updates | Planned |
+| UPDATE-006 | AUD-03: variant lifecycle | rc.3.1 CI and publication passed; final acceptance deferred |
+| UPDATE-007 | AUD-02: independent source updates | rc.3.2 implementation; CI and final acceptance pending |
 | SEC-003 | Audit: authorization throttling | Planned |
 | SEC-004 | Audit: parser environment isolation | Planned |
 | UPDATE-008 | Audit: slash in Git tags | Planned |

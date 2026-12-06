@@ -10,6 +10,10 @@ import time
 from .github import CHUNK, TransferError
 
 
+class _LocalStagingError(Exception):
+    """Keep local write failures out of GitHub's network retry boundary."""
+
+
 def sha256_file(path):
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
@@ -42,23 +46,31 @@ def stage(root, app, asset, client, *, progress=None):
         def download():
             digest = hashlib.sha256()
             received, last = 0, time.monotonic()
-            if progress:
-                progress(0, asset.size)
             temp = None
             receipt = None
+            network_error = None
             try:
+                if progress:
+                    progress(0, asset.size)
                 with tempfile.NamedTemporaryFile(dir=directory, prefix=".download-", delete=False) as handle:
                     temp = Path(handle.name)
                     def write(chunk):
                         nonlocal received, last
-                        handle.write(chunk)
-                        digest.update(chunk)
-                        received += len(chunk)
-                        now = time.monotonic()
-                        if progress and (now - last >= 1 or received == asset.size):
-                            progress(received, asset.size)
-                            last = now
-                    client.transfer(asset, write)
+                        try:
+                            handle.write(chunk)
+                            digest.update(chunk)
+                            received += len(chunk)
+                            now = time.monotonic()
+                            if progress and (now - last >= 1 or received == asset.size):
+                                progress(received, asset.size)
+                                last = now
+                        except OSError as exc:
+                            raise _LocalStagingError() from exc
+                    try:
+                        client.transfer(asset, write)
+                    except OSError as exc:
+                        network_error = exc
+                        raise
                     handle.flush()
                     os.fsync(handle.fileno())
                 actual = digest.hexdigest()
@@ -76,9 +88,21 @@ def stage(root, app, asset, client, *, progress=None):
                 os.replace(temp, target)
                 os.replace(receipt, metadata)
                 return target, actual, False
+            except OSError as exc:
+                if exc is network_error:
+                    raise
+                raise _LocalStagingError() from exc
             finally:
-                for path in (temp, receipt):
-                    if path is not None:
-                        path.unlink(missing_ok=True)
+                try:
+                    for path in (temp, receipt):
+                        if path is not None:
+                            path.unlink(missing_ok=True)
+                except OSError as exc:
+                    raise _LocalStagingError() from exc
 
-        return client.retry(download)
+        try:
+            return client.retry(download)
+        except _LocalStagingError as exc:
+            # Preserve the existing OSError contract for callers. In managed
+            # mode this is a repository-wide failure, not a source failure.
+            raise exc.__cause__ from None

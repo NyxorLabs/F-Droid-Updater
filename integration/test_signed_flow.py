@@ -717,7 +717,89 @@ class SignedFlow(unittest.TestCase):
                 variants((4, new_apk), (3, originals[3]))))
             self.assertEqual(len(list(managed_pointer.glob("*.apk"))), 2)
             self.assertEqual(sha256_file(managed_key), key_hash)
+
+            # A later variant failure rolls back the whole package, while a
+            # different independently verified package can publish atomically.
+            from updater.scheduler import read_status
+            from updater.github import TransferError
+            from unittest.mock import patch
+            from updater.migrated import verify_current
+            from updater.migration import credentials
             from updater.managed import prune_snapshots
+            secret_dir = paths["bootstrap"] / "initialized/secrets"
+            managed_identity, _ = credentials(secret_dir)
+            second_new = self.make_apk(root, key, 2, package=second_id)
+            first_new = self.make_apk(root, key, 5)
+            second_next = Asset(102, second_new.name, second_new.stat().st_size,
+                                sha256_file(second_new), "", "v1.0.2", second.repository)
+
+            class MixedClient(VariantClient):
+                def __init__(self, pairs, selected, selected_path):
+                    super().__init__(pairs)
+                    self.selected, self.selected_path = selected, selected_path
+                def latest(self, selected):
+                    if selected.id != second_id:
+                        raise TransferError("Unexpected source")
+                    return self.selected
+                def transfer(self, asset, write):
+                    if asset.repository == second.repository:
+                        LocalTransfer(self.selected_path).transfer(asset, write)
+                    else:
+                        super().transfer(asset, write)
+
+            healthy = MixedClient(variants((4, new_apk), (3, originals[3])).pairs,
+                                  second_asset, second_apk)
+            self.assertTrue(managed_cycle(paths, config, [variant_app, second], healthy))
+            before = managed_pointer.readlink()
+            previous = verify_current(managed_pointer.resolve(), managed_identity, [variant_app, second])
+            old_floor = read_object(paths["bootstrap"] / "initialized/floor.json")
+            old_success = read_status(paths["state"])["last_success_at"]
+            mixed = MixedClient(variants((5, first_new), (2, originals[2])).pairs,
+                                second_next, second_new)
+            # Signing failure must remain a global failure.
+            with patch("updater.managed.generate", side_effect=RepositoryError("fixture index failure")):
+                self.assertFalse(managed_cycle(paths, config, [variant_app, second], mixed))
+            self.assertEqual(managed_pointer.readlink(), before)
+            self.assertEqual(read_status(paths["state"])["status"], "failed")
+            # Now publish only the successful source. False return means
+            # incomplete cycle and accelerated retry, not publication failure.
+            self.assertFalse(managed_cycle(paths, config, [variant_app, second], mixed))
+            self.assertNotEqual(managed_pointer.readlink(), before)
+            after = verify_current(managed_pointer.resolve(), managed_identity, [variant_app, second])
+            self.assertEqual(after[PACKAGE], previous[PACKAGE])
+            self.assertEqual({v[3] for v in after[second_id].values()}, {1, 2})
+            self.assertEqual(sha256_file(managed_pointer / f"{second_id}_2.apk"), sha256_file(second_new))
+            self.assertFalse((managed_pointer / f"{PACKAGE}_5.apk").exists())
+            result = read_status(paths["state"])
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["publication"], "published")
+            self.assertEqual(result["failed_sources"], 1)
+            self.assertEqual(result["applications"][PACKAGE]["retained_versions"], 2)
+            self.assertEqual(result["applications"][second_id]["status"], "new")
+            self.assertEqual(result["last_success_at"], old_success)
+            new_floor = read_object(paths["bootstrap"] / "initialized/floor.json")
+            for slot in (PACKAGE, PACKAGE + "#2"):
+                self.assertEqual(new_floor["packages"][slot], old_floor["packages"][slot])
+            self.assertEqual(new_floor["packages"][second_id][3], 2)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            # Reversed source order, no new changes: preserve the pointer.
+            before = managed_pointer.readlink()
+            self.assertFalse(managed_cycle(paths, config, [second, variant_app], mixed))
+            self.assertEqual(managed_pointer.readlink(), before)
+            self.assertEqual(read_status(paths["state"])["publication"], "unchanged")
+            # A local storage failure still blocks the entire transaction.
+            with patch("updater.managed.stage", side_effect=OSError("fixture disk failure")):
+                self.assertFalse(managed_cycle(paths, config, [variant_app, second], mixed))
+            self.assertEqual(managed_pointer.readlink(), before)
+            self.assertEqual(read_status(paths["state"])["status"], "failed")
+            # Recover and publish the formerly rejected primary only after
+            # all its variants pass; the failed attempt did not move its floor.
+            fixed = MixedClient(variants((5, first_new), (3, originals[3])).pairs,
+                                second_next, second_new)
+            self.assertTrue(managed_cycle(paths, config, [variant_app, second], fixed))
+            self.assertEqual(read_status(paths["state"])["status"], "success")
+            self.assertEqual(sha256_file(managed_pointer / f"{PACKAGE}_5.apk"), sha256_file(first_new))
+            self.assertEqual(sha256_file(managed_key), key_hash)
             import time
             self.assertGreater(prune_snapshots(paths["public"], now=time.time()+86401), 0)
             self.assertEqual(len(list((paths["public"] / "snapshots").iterdir())), 2)

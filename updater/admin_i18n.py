@@ -4,6 +4,11 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "partial": "завершено с предупреждениями",
+    "All usable sources failed; last published snapshot preserved": "Нет успешно обработанных источников; предыдущий опубликованный снимок сохранён",
+    "Some sources failed; their previous published APKs were retained": "Часть источников завершилась с ошибками; их ранее опубликованные APK сохранены",
+    "Previously published APKs retained": "Сохранено ранее опубликованных APK",
+    "Selected APK variants have conflicting digests": "У выбранных вариантов APK совпадают контрольные суммы",
     "Manage APK variants": "Управление вариантами APK",
     "Variant numbers and publication history are permanent. Pausing keeps APKs available; removal excludes them from the next successful index.": "Номера вариантов и история публикаций сохраняются. Пауза оставляет APK доступными; удаление исключает их из следующего успешно опубликованного индекса.",
     "Variant": "Вариант",

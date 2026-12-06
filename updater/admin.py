@@ -742,6 +742,8 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         for name, value in report.get("applications", {}).items():
             item = f'<li>{escape(name)}: {escape(t(str(value.get("status", ""))))} '
             item += escape(error(str(value.get("error", ""))))
+            if value.get("status") == "failed" and type(value.get("retained_versions")) is int:
+                item += f'<div>{t("Previously published APKs retained")}: {value["retained_versions"]}</div>'
             if value.get("asset"):
                 item += f'<div>{escape(str(value["asset"]))} ({escape(str(value.get("slot", "")))}/{escape(str(value.get("slots", "")))})</div>'
             total, received = value.get("total"), value.get("received")

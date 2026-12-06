@@ -193,14 +193,24 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     # All temporary APK bytes live on the selected bulk-storage volume.
     with tempfile.TemporaryDirectory(prefix="cycle-", dir=paths["work"]) as tmp:
         work = Path(tmp)
-        failures = False
+        failures = 0
+        completed = 0
         for app in apps:
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
             if app.removed:
                 expected.pop(app.id, None)
                 on_app(app.id, {"status": "removed"})
+                completed += 1
                 continue
+            # A package is a transaction. A later variant failure must not
+            # leak earlier variant changes, retention or removals into the
+            # signed candidate, nor advance any publication floor.
+            source_groups = {
+                variant_key(app.id, slot): dict(groups.get(variant_key(app.id, slot), {}))
+                for slot in range(len(app.patterns))
+            }
+            source_files = {}
             try:
                 slots = []
                 results = []
@@ -208,7 +218,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     key = variant_key(app.id, slot)
                     state = app.variant_state(slot)
                     if state == "removed":
-                        groups[key] = {}
+                        source_groups[key] = {}
                         results.append({"slot": slot + 1, "status": "removed"})
                     elif not app.enabled or state == "paused":
                         results.append({"slot": slot + 1, "status": "paused"})
@@ -231,7 +241,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     if stop.is_set():
                         raise SchedulerError("Shutdown requested")
                     key = variant_key(app.id, slot)
-                    versions = groups.setdefault(key, {})
+                    versions = source_groups[key]
                     def progress(received, total):
                         on_app(app.id, {"status": "downloading", "variants": list(results),
                                         "asset": asset.name, "slot": slot + 1, "slots": len(app.patterns),
@@ -241,7 +251,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     # Digest-less releases still require a download; GPG policy remains enforced.
                     known = versions.get(asset.digest) if asset.digest else None
                     if known and known[2] == asset.size:
-                        path, digest = files[asset.digest], asset.digest
+                        path, digest = source_files.get(asset.digest, files.get(asset.digest)), asset.digest
                         progress(asset.size, asset.size)
                     else:
                         progress(0, asset.size)
@@ -256,14 +266,18 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                             raise VerificationError("APK violates retained publication history")
                         name = variant_name(app.id, record[3], slot)
                         versions[digest] = (name, digest, record[2], record[3])
-                        files[digest] = path
-                    groups[key] = retained(versions, app.keep_versions)
+                        source_files[digest] = path
+                    source_groups[key] = retained(versions, app.keep_versions)
                     results.append({"slot": slot + 1, "status": status, "asset": asset.name,
                                     "tag": asset.tag, "gpg": gpg_status})
                 combined = [v for slot in range(len(app.patterns))
-                            for v in groups.get(variant_key(app.id, slot), {}).values()]
+                            for v in source_groups[variant_key(app.id, slot)].values()]
                 if len({v[3] for v in combined}) != len(combined):
                     raise VerificationError("Selected APK variants have conflicting versionCodes; F-Droid requires distinct codes")
+                if len({v[1] for v in combined}) != len(combined):
+                    raise VerificationError("Selected APK variants have conflicting digests")
+                # Only a completely verified package contributes files.
+                files.update(source_files)
                 if combined:
                     expected[app.id] = {v[1]: v for v in combined}
                 else:
@@ -272,13 +286,19 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                           else "unchanged" if slots else "paused" if combined or any(
                               r["status"] == "paused" for r in results) else "removed")
                 on_app(app.id, {"status": status, "variants": sorted(results, key=lambda r: r["slot"])})
-            except (SelectionError, TransferError, VerificationError, OSError) as exc:
-                failures = True
-                on_app(app.id, {"status": "failed", "error": "I/O error" if isinstance(exc, OSError) else str(exc)})
-        if failures:
-            raise RepositoryError("One or more sources failed; last published snapshot preserved")
+                completed += 1
+            except (SelectionError, TransferError, VerificationError) as exc:
+                failures += 1
+                on_app(app.id, {"status": "failed", "error": str(exc),
+                                "retained_versions": len(existing.get(app.id, {}))})
         if stop.is_set():
             raise SchedulerError("Shutdown requested")
+        if failures and (not completed or (not expected and not current)):
+            raise RepositoryError("All usable sources failed; last published snapshot preserved")
+        # If nothing changed in a partial cycle, do not churn signed snapshots.
+        if failures and current and expected == existing:
+            verify_app_icons(current)
+            return "unchanged"
         if not expected and not current and not any(app.removed for app in apps):
             return "waiting"
         branding = read_object(current / "index-v2.json").get("repo", {}) if current else {}
@@ -399,8 +419,17 @@ def run_cycle(paths, config, apps, client, stop=None):
                 report["pruned_snapshots"] = prune_snapshots(paths["public"])
             except (OSError, RepositoryError):
                 report["cleanup_warning"] = "Snapshot cleanup failed; retry next cycle"
-            report["status"] = "success"
-            report["last_success_at"] = int(time.time())
+            failed_sources = sum(item.get("status") == "failed"
+                                 for item in report["applications"].values())
+            if failed_sources:
+                # A valid snapshot may have been published, but do not claim
+                # all sources succeeded or reset the retry/health clock.
+                report["status"] = "partial"
+                report["error"] = "Some sources failed; their previous published APKs were retained"
+                report["failed_sources"] = failed_sources
+            else:
+                report["status"] = "success"
+                report["last_success_at"] = int(time.time())
         except (ConfigError, RepositoryError, TransferError, VerificationError, SchedulerError, OSError) as exc:
             report["status"] = "failed"
             report["error"] = "I/O error" if isinstance(exc, OSError) else str(exc)

@@ -146,6 +146,28 @@ class StagingTests(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).rglob("*.apk")), [])
                 self.assertEqual(list(Path(tmp).rglob(".download-*")), [])
 
+    def test_local_storage_error_is_not_retried_as_network_failure(self):
+        import errno
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Opener(Response(DATA), Response(DATA))
+            github = client(downloads=downloads)
+            with patch("updater.staging.os.fsync", side_effect=OSError(errno.ENOSPC, "disk full")):
+                with self.assertRaises(OSError) as failure:
+                    stage(tmp, APP, asset(), github)
+            self.assertEqual(failure.exception.errno, errno.ENOSPC)
+            self.assertEqual(len(downloads.requests), 1)
+            self.assertEqual(list(Path(tmp).rglob("*.apk")), [])
+            self.assertEqual(list(Path(tmp).rglob(".download-*")), [])
+
+    def test_network_io_error_still_retries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = Opener(OSError("connection reset"), Response(DATA))
+            path, digest, reused = stage(tmp, APP, asset(), client(downloads=downloads))
+            self.assertEqual((digest, reused), (DIGEST, False))
+            self.assertEqual(path.read_bytes(), DATA)
+            self.assertEqual(len(downloads.requests), 2)
+
     def test_without_upstream_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, digest, _ = stage(tmp, APP, asset(None),
