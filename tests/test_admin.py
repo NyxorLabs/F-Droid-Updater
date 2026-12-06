@@ -71,7 +71,11 @@ class AdminTests(unittest.TestCase):
         saved = icon_bytes(self.config)
         with Image.open(io.BytesIO(saved)) as image:
             self.assertEqual(image.size, (512, 256))
-            self.assertEqual(image.getpixel((1, 1)), (12, 34, 56, 128))
+            # LANCZOS resizing of RGBA uses premultiplied alpha, so RGB
+            # rounding may differ by one or two units across Pillow versions.
+            pixel = image.getpixel((1, 1))
+            self.assertEqual(pixel[3], 128)
+            self.assertTrue(all(abs(a - b) <= 2 for a, b in zip(pixel[:3], (12, 34, 56))))
         self.assertEqual(upload(b"bad"), "400")
         self.assertEqual(icon_bytes(self.config), saved)
         env = {"PATH_INFO": "/admin/icon.png", "REQUEST_METHOD": "GET",

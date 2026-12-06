@@ -856,12 +856,12 @@ class SignedFlow(unittest.TestCase):
 
             # Custom branding publishes offline, with the original inventory and key.
             from io import BytesIO
-            from updater.repo_icon import save_icon, reset_icon, icon_bytes
+            from updater.repo_icon import save_icon, reset_icon, icon_bytes as managed_icon_bytes
             custom = BytesIO()
             Image.new("RGBA", (256, 256), (29, 80, 140, 255)).save(custom, format="PNG")
             original_icon = (managed_pointer / "icons/icon.png").read_bytes()
             save_icon(paths["config"], custom.getvalue())
-            desired = icon_bytes(paths["config"])
+            desired = managed_icon_bytes(paths["config"])
             before = managed_pointer.readlink()
             with patch("updater.managed.generate", side_effect=RepositoryError("fixture index failure")):
                 self.assertFalse(managed_cycle(paths, new_config, [variant_app, second], None))

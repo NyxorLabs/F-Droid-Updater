@@ -358,6 +358,9 @@ class Admin:
                 return self.respond(start, "409 Conflict", "Update worker unavailable")
             try:
                 current, apps = self.read(), self.sources.read()
+            except (ValueError, OSError, RepositoryError):
+                return self.respond(start, "503 Service Unavailable", "Invalid persisted settings")
+            try:
                 save_icon(self.directory, payload)
                 self.notify_worker()
             except RepositoryError as exc:

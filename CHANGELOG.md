@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1-rc.2.1 (release candidate)
+
+- Correct RGBA resize regression test for Pillow premultiplied-alpha rounding while still checking transparency and color; return a controlled error if persisted settings are invalid during icon upload.
+
 ## 2.1.1-rc.2 (release candidate)
 
 - REPO-ICON-001: authenticated repository icon preview, PNG upload and default reset. Validate and sanitize PNGs, persist the configured icon atomically, regenerate the signed index offline, retain the previous snapshot on failure.
