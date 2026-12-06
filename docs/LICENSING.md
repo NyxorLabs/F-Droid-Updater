@@ -30,3 +30,7 @@ The CI publishes the exact tested amd64 image only after preparing a GitHub prer
 ### Icon compatibility adapter (alpha.15 and later)
 
 The index-generation subprocess now imports fdroidserver Python modules and extends its icon extraction function before calling its CLI entry point. The earlier external-CLI-only description does not apply to this path. Preserve the GPL/AGPL-compatible source and notice obligations for the distributed combined code; do not relicense it on a noncommercial basis. The alpha.16 renderer uses Cairo, FontTools and libseccomp; include their exact installed source and notices in the version-specific release materials.
+
+### RC.5.1 distribution review
+
+The successful publication job of [CI run 47627917058](https://github.com/NyxorLabs/F-Droid-Updater/actions/runs/47627917058) collected 302 distinct Debian source package/version pairs from the tested image, produced two numbered Debian source archives, and published them with project-source-materials.tar.gz (project sources, installed notices, package inventory and revision/image identity). The GitHub release lists all three assets. This confirms the configured collection and publication workflow succeeded; it is not an independent file-by-file legal compliance certification. Keep GPL-3.0-only for project-owned code, preserve AGPL obligations for combined fdroidserver adapter use, and do not adopt noncommercial restrictions without a separate rights review. Stable publishing follows the same source-material collection before binary publication.

@@ -17,3 +17,10 @@ docker save "$1" -o "$work/image.tar"
   --severity HIGH,CRITICAL --format table --exit-code 0
 "$work/trivy" image --input "$work/image.tar" --scanners vuln \
   --severity HIGH,CRITICAL --ignore-unfixed --format table --exit-code 1
+
+# Preserve full machine-readable findings from this same tested image.
+if [[ -n "${2:-}" ]]; then
+  "$work/trivy" image --input "$work/image.tar" --scanners vuln \
+    --severity HIGH,CRITICAL --format json --exit-code 0 --output "$2"
+  test -s "$2"
+fi

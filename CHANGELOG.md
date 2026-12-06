@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.6 (release candidate)
+
+- Record the RC.5.1 CI, dependency and corresponding-source publication review. Preserve the existing license and dependency scan gate; outstanding findings require explicit review before stable.
+- Publish the tested image's machine-readable HIGH/CRITICAL scan report with versioned release materials.
+- Prepare an explicit two-phase stable publication workflow: stable builds export tested artifacts without publishing; manual promotion validates a successful same-revision run, checksums and the approved image ID, then publishes the exact image and source materials without rebuilding. Latest aliases are not modified.
+- All eight initial audit tasks passed CI. Final independent audit, real-device acceptance, residual-risk decision and stable promotion remain pending.
+
 ## 2.1.0-rc.5.1 (release candidate)
 
 - UI-001 / UX-01 and UX-02: add localized navigation links to status, settings and applications; put discovery before configured source cards.

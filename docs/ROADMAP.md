@@ -19,9 +19,9 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | ADMIN-004 | In-place APK discovery and result focus | alpha.15 CI and browser acceptance passed |
 | CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 client acceptance passed; alpha.16.1 original XML icon confirmed in client |
 | WEB-001B | Confined static Android XML icon rendering | alpha.16.1 CI passed; user acceptance 6/6 including Lagrange in web and F-Droid |
-| SEC-001 | Release security review and dependency scan | alpha.16.1 CI gate passed; residual dependency findings documented; RC scan and explicit release risk review pending |
+| SEC-001 | Release security review and dependency scan | rc.5.1 CI gate passed (196 HIGH, 15 CRITICAL, no blocking fixable findings); residual risk acceptance pending |
 | DOCS-001 | Current single-container installation and bilingual README | rc.1.2 documentation updated; acceptance pending |
-| RELEASE-002 | 2.1.0 stable | rc.1.2 CI and storage acceptance passed; independent audit NO-GO; stable blocked |
+| RELEASE-002 | 2.1.0 stable | all eight initial audit fixes passed CI through rc.5.1; rc.6 publication workflow and independent final acceptance pending; stable blocked |
 | SEC-002 | AUD-01: explicit certificate review before saving discovered sources | rc.2 CI passed; final independent acceptance deferred |
 | UPDATE-005 | AUD-02: prerelease filename filters | rc.3 CI and publication passed; final acceptance deferred |
 | UPDATE-006 | AUD-03: variant lifecycle | rc.3.1 CI and publication passed; final acceptance deferred |
@@ -29,7 +29,7 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | SEC-003 | Audit: authorization throttling | rc.4 CI and publication passed; final acceptance deferred |
 | SEC-004 | Audit: parser environment isolation | rc.4.1 CI and publication passed; final acceptance deferred |
 | UPDATE-008 | Audit: slash in Git tags | rc.5 CI and publication passed; final acceptance deferred |
-| UI-001 | Audit: localization and mobile navigation | rc.5.1 implementation; CI and final acceptance pending |
+| UI-001 | Audit: localization and mobile navigation | rc.5.1 CI and publication passed; final acceptance pending |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 
 ## ADMIN-SEC-001 — Administration access isolation

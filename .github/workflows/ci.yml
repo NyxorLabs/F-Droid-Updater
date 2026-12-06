@@ -10,6 +10,22 @@ on:
         description: Publish a tested prerelease version (never latest)
         type: boolean
         default: false
+      promote_stable:
+        description: Explicitly publish an already tested and approved stable candidate
+        type: boolean
+        default: false
+      approved_run:
+        description: Successful candidate CI run ID (stable promotion only)
+        type: string
+        required: false
+      approved_revision:
+        description: Exact approved 40-character source revision
+        type: string
+        required: false
+      approved_image_id:
+        description: Exact approved sha256 image ID
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +36,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || inputs.promote_stable != true
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -29,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Determine prerelease publication
+      - name: Determine candidate export and prerelease publication
         id: version
         env:
           BEFORE: ${{ github.event.before }}
@@ -48,7 +65,14 @@ jobs:
               publish=true
             fi
           fi
+          export_candidate=$publish
+          # Stable versions are tested and exported, never published by push.
+          if [[ "$GITHUB_REPOSITORY" = NyxorLabs/F-Droid-Updater && "$GITHUB_REF" = refs/heads/main &&
+                "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            export_candidate=true
+          fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "export_candidate=$export_candidate" >> "$GITHUB_OUTPUT"
       - name: Scan reachable Git history for secrets
         run: |
           set -euo pipefail
@@ -446,9 +470,10 @@ jobs:
           '
       - name: Scan tested runtime image
         run: |
-          bash scripts/scan-image.sh fdroid-updater:ci
+          mkdir -p candidate
+          bash scripts/scan-image.sh fdroid-updater:ci "$PWD/candidate/security-scan.json"
       - name: Export exact tested candidate
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.export_candidate == 'true'
         run: |
           set -euo pipefail
           mkdir -p candidate
@@ -456,9 +481,11 @@ jobs:
           docker tag fdroid-updater:ci "$image"
           docker image inspect "$image" --format '{{.Id}}' > candidate/image-id.txt
           docker save "$image" | gzip -1 > candidate/image.tar.gz
-          (cd candidate && sha256sum image.tar.gz > image.tar.gz.sha256)
+          (cd candidate && sha256sum image.tar.gz security-scan.json > image.tar.gz.sha256)
+          printf '%s\n' "$GITHUB_SHA" > candidate/source-revision.txt
+          printf '%s\n' "$(cat VERSION)" > candidate/version.txt
       - uses: actions/upload-artifact@v4
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.export_candidate == 'true'
         with:
           name: tested-candidate
           path: candidate/
@@ -468,12 +495,17 @@ jobs:
 
   publish:
     needs: verify
-    if: needs.verify.outputs.publish == 'true' && github.repository == 'NyxorLabs/F-Droid-Updater' && github.ref == 'refs/heads/main'
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'NyxorLabs/F-Droid-Updater' && github.ref == 'refs/heads/main' &&
+      ((needs.verify.result == 'success' && needs.verify.outputs.publish == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.promote_stable == true && needs.verify.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: write
       packages: write
+      actions: read
     concurrency:
       group: fdroid-versioned-publication
       cancel-in-progress: false
@@ -481,14 +513,47 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate explicit stable approval
+        if: inputs.promote_stable == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPROVED_RUN: ${{ inputs.approved_run }}
+          APPROVED_REVISION: ${{ inputs.approved_revision }}
+          APPROVED_IMAGE_ID: ${{ inputs.approved_image_id }}
+          PUBLISH_CANDIDATE: ${{ inputs.publish_candidate }}
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_CANDIDATE" != true
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$APPROVED_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$APPROVED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$APPROVED_IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$APPROVED_REVISION" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APPROVED_RUN" | jq -e \
+            --arg sha "$APPROVED_REVISION" --arg repo "$GITHUB_REPOSITORY" '
+            .head_sha == $sha and .head_branch == "main" and
+            .head_repository.full_name == $repo and
+            .path == ".github/workflows/ci.yml" and .status == "completed" and
+            .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")' >/dev/null
       - uses: actions/download-artifact@v4
         with:
           name: tested-candidate
           path: candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.promote_stable && inputs.approved_run || github.run_id }}
       - name: Load and verify tested image
+        env:
+          PROMOTE_STABLE: ${{ inputs.promote_stable }}
+          APPROVED_IMAGE_ID: ${{ inputs.approved_image_id }}
         run: |
           set -euo pipefail
           (cd candidate && sha256sum --check image.tar.gz.sha256)
+          test "$(cat candidate/source-revision.txt)" = "$GITHUB_SHA"
+          test "$(cat candidate/version.txt)" = "$(cat VERSION)"
+          if [[ "$PROMOTE_STABLE" = true ]]; then
+            test "$(cat candidate/image-id.txt)" = "$APPROVED_IMAGE_ID"
+          fi
           docker load --input candidate/image.tar.gz
           image="ghcr.io/nyxorlabs/f-droid-updater:$(cat VERSION)"
           check_equal() {
@@ -509,10 +574,19 @@ jobs:
           tag="v$version"
           image="ghcr.io/nyxorlabs/f-droid-updater:$version"
           identity=$(cat candidate/image-id.txt)
-          if gh release view "$tag" --json body,isDraft,assets,tagName > candidate/existing-release.json 2>/dev/null; then
+          prerelease=true
+          release_args=(--prerelease)
+          kind="Development prerelease"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            prerelease=false
+            release_args=(--latest=false)
+            kind="Stable version"
+          fi
+          if gh release view "$tag" --json body,isDraft,isPrerelease,assets,tagName > candidate/existing-release.json 2>/dev/null; then
             # A failed registry push can be retried against the same tested candidate.
-            jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" \
-              '.isDraft == false and .tagName == $tag and (.body | contains($sha) and contains($id)) and
+            jq -e --arg sha "$GITHUB_SHA" --arg id "$identity" --arg tag "$tag" --argjson pre "$prerelease" \
+              '.isDraft == false and .isPrerelease == $pre and .tagName == $tag and (.body | contains($sha) and contains($id)) and
+               ([.assets[] | select(.name == "security-scan.json")] | length == 1) and
                ([.assets[] | select(.name | startswith("debian-sources-"))] | length > 0) and
                ([.assets[] | select(.name == "project-source-materials.tar.gz")] | length == 1)' \
               candidate/existing-release.json >/dev/null
@@ -533,11 +607,11 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > source-materials/source-revision.txt
           tar -czf source-materials/project-source-materials.tar.gz -C source-materials \
             project installed-notices.tar installed-packages.tsv image-id.txt source-revision.txt
-          printf 'Development prerelease %s\n\nTested source revision: %s\nTested image ID: %s\n\nContainer: %s\n\nExact Debian source packages are in the numbered archives. Project sources, build scripts, installed notices and package inventory are in project-source-materials.tar.gz. This candidate is for testing; latest is unchanged.\n' \
-            "$version" "$GITHUB_SHA" "$identity" "$image" > candidate/release-notes.md
+          printf '%s %s\n\nTested source revision: %s\nTested image ID: %s\n\nContainer: %s\n\nExact Debian source packages are in the numbered archives. Project sources, build scripts, installed notices and package inventory are in project-source-materials.tar.gz. security-scan.json records the tested image dependency findings; an available HIGH/CRITICAL fix blocks CI, but unfixed findings remain a risk. The latest aliases are unchanged.\n' \
+            "$kind" "$version" "$GITHUB_SHA" "$identity" "$image" > candidate/release-notes.md
           gh release create "$tag" source-materials/debian-sources-*.tar \
-            source-materials/project-source-materials.tar.gz --target "$GITHUB_SHA" \
-            --title "F-Droid Updater $version" --notes-file candidate/release-notes.md --prerelease
+            source-materials/project-source-materials.tar.gz candidate/security-scan.json --target "$GITHUB_SHA" \
+            --title "F-Droid Updater $version" --notes-file candidate/release-notes.md "${release_args[@]}"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
       - name: Publish tested image without replacing existing tags
         env:
