@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.5.1 (release candidate)
+
+- UI-001 / UX-01 and UX-02: add localized navigation links to status, settings and applications; put discovery before configured source cards.
+- Improve APK picker touch targets, wrapping, size display and narrow-screen admin/public layout without altering source data or update behavior.
+- Translate common GitHub, APK, GPG and repository diagnostics, including known dynamic templates; preserve original identifiers and unknown diagnostic text.
+- Add bilingual navigation, picker and diagnostic regression tests. Final real-browser acceptance and stable release review remain pending.
+
 ## 2.1.0-rc.5 (release candidate)
 
 - UPDATE-008 / AUD-04: support namespaced Git release tags in history, exact release selection, all automatic channels and persisted source configuration.

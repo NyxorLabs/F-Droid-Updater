@@ -1,9 +1,103 @@
 """Request-local language selection for administration."""
 from contextvars import ContextVar
+import re
 from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Language": "Язык",
+    "Administration navigation": "Навигация по админке",
+    "Applications and sources": "Приложения и источники",
+    "Configured sources": "Добавленные источники",
+    "APK count": "Количество APK",
+    "MiB": "МиБ",
+    "Rejected redirect outside approved HTTPS hosts": "Перенаправление за пределы разрешённых HTTPS-хостов отклонено",
+    "GitHub rate limit reached": "Достигнут лимит запросов GitHub",
+    "No transfer attempts configured": "Попытки загрузки не настроены",
+    "GitHub response too large": "Ответ GitHub превышает допустимый размер",
+    "Invalid GitHub release JSON": "Некорректный JSON релиза GitHub",
+    "Invalid GitHub release object": "Некорректные данные релиза GitHub",
+    "Unsupported release tag": "Неподдерживаемый тег релиза",
+    "Invalid or incomplete release asset": "Некорректный или неполный файл релиза",
+    "Unsupported asset digest": "Неподдерживаемая контрольная сумма файла",
+    "Invalid APK download URL": "Некорректный адрес загрузки APK",
+    "Unexpected APK response status": "Неожиданный статус ответа при загрузке APK",
+    "APK Content-Length mismatch": "Размер APK не соответствует Content-Length",
+    "APK exceeds expected size": "Размер APK превышает ожидаемый",
+    "Invalid detached signature source": "Некорректный источник отделённой подписи",
+    "Unexpected detached signature response": "Неожиданный ответ при получении отделённой подписи",
+    "Invalid or oversized detached signature": "Некорректная или слишком большая отделённая подпись",
+    "Trusted GPG fingerprint is required for this source": "Для этого источника требуется доверенный отпечаток GPG",
+    "Unsafe application configuration": "Небезопасная конфигурация приложений",
+    "Invalid application configuration file": "Некорректный файл конфигурации приложений",
+    "Cannot read application configuration": "Не удалось прочитать конфигурацию приложений",
+    "Too many configured sources": "Превышено допустимое число источников",
+    "Application configuration is too large": "Конфигурация приложений слишком велика",
+    "Expected exactly one APK signer": "Ожидается ровно один подписант APK",
+    "Missing or ambiguous package metadata": "Метаданные пакета отсутствуют или неоднозначны",
+    "Invalid Android package name": "Некорректное имя пакета Android",
+    "Unsupported Android versionCode": "Неподдерживаемый versionCode Android",
+    "versionCodeMajor is not supported": "versionCodeMajor не поддерживается",
+    "Invalid Android versionName": "Некорректный versionName Android",
+    "No trusted signer configured; inspect and verify fingerprint independently": "Доверенный сертификат не настроен; проверьте отпечаток независимо",
+    "Invalid or incompatible verification ledger": "Некорректная или несовместимая история проверок",
+    "Unexpected staging path": "Неожиданный путь временного APK",
+    "Staged APK missing or changed": "Временный APK отсутствует или изменён",
+    "Staged APK SHA-256 changed": "Контрольная сумма временного APK изменилась",
+    "APK changed during verification": "APK изменён во время проверки",
+    "Cannot read verification ledger": "Не удалось прочитать историю проверок",
+    "Invalid signed application icon": "Некорректная подписанная иконка приложения",
+    "Application icon differs from signed index": "Иконка приложения не соответствует подписанному индексу",
+    "Invalid public pointer": "Некорректная ссылка на публичный снимок",
+    "Unsafe snapshots directory": "Небезопасный каталог снимков",
+    "Published snapshot is missing": "Опубликованный снимок отсутствует",
+    "Published app missing from configuration": "Опубликованное приложение отсутствует в конфигурации",
+    "Published APK variant is missing from configuration": "Опубликованный вариант APK отсутствует в конфигурации",
+    "Unsafe signing identity": "Небезопасное состояние ключа подписи",
+    "Repository data exists without its original identity": "Данные репозитория существуют без исходного ключа подписи",
+    "Missing original signing identity": "Исходный ключ подписи отсутствует",
+    "Repository URL or signing identity changed": "Адрес репозитория или ключ подписи изменён",
+    "Unsafe publication floor": "Небезопасная история опубликованных версий",
+    "Missing or incompatible publication floor": "История опубликованных версий отсутствует или несовместима",
+    "Invalid retired publication history": "Некорректная история удалённых вариантов",
+    "Configure at least one pinned APK source": "Настройте хотя бы один источник APK с доверенным сертификатом",
+    "Published repository is missing; restore its storage": "Опубликованный репозиторий отсутствует; восстановите хранилище",
+    "Shutdown requested": "Запрошена остановка",
+    "APK filename collision": "Конфликт имён APK",
+    "APK changed during publication": "APK изменён во время публикации",
+    "Exported snapshot differs from verified inventory": "Экспортированный снимок не соответствует проверенному набору APK",
+    "Invalid scheduler marker": "Некорректное состояние планировщика",
+    "GPG unavailable or timed out": "GPG недоступен или время ожидания истекло",
+    "GPG rejected public key or detached signature": "GPG отклонил открытый ключ или отделённую подпись",
+    "Invalid GPG primary fingerprint": "Некорректный отпечаток первичного GPG-ключа",
+    "Trusted GPG primary fingerprint required": "Требуется доверенный отпечаток первичного GPG-ключа",
+    "Invalid detached signature size": "Некорректный размер отделённой подписи",
+    "Missing or oversized trusted GPG public key": "Доверенный открытый GPG-ключ отсутствует или слишком велик",
+    "GPG public key does not match trusted primary fingerprint": "Открытый GPG-ключ не соответствует доверенному первичному отпечатку",
+    "GPG signature invalid, expired or revoked": "Подпись GPG недействительна, просрочена или отозвана",
+    "GPG signature signer or digest policy mismatch": "Подписант или контрольная сумма GPG не соответствует политике",
+    "Upstream GPG verification required; configure trusted fingerprint": "Требуется проверка GPG источника; настройте доверенный отпечаток",
+    "Trusted upstream GPG public key is missing": "Доверенный открытый GPG-ключ источника отсутствует",
+    "APK changed during GPG verification": "APK изменён во время проверки GPG",
+    "unexpected or missing fields": "неожиданные или отсутствующие поля",
+    "invalid Android application ID": "некорректный ID приложения Android",
+    "duplicate application ID": "повторяющийся ID приложения",
+    "repository must be owner/name": "репозиторий должен иметь формат владелец/имя",
+    "invalid asset pattern": "некорректный фильтр APK",
+    "invalid regular expression": "некорректное регулярное выражение",
+    "keep_versions must be an integer from 1 to 100": "число сохраняемых версий должно быть целым от 1 до 100",
+    "signer_sha256 must be 64 lowercase hex characters": "SHA-256 сертификата должен содержать 64 строчных шестнадцатеричных символа",
+    "GPG fingerprint must be uppercase hexadecimal": "отпечаток GPG должен содержать прописные шестнадцатеричные символы",
+    "invalid additional APK filters": "некорректные дополнительные фильтры APK",
+    "invalid additional APK filter": "некорректный дополнительный фильтр APK",
+    "duplicate APK filters": "повторяющиеся фильтры APK",
+    "invalid paused_variants": "некорректные приостановленные варианты",
+    "invalid removed_variants": "некорректные удалённые варианты",
+    "conflicting variant states": "конфликт состояний вариантов",
+    "removed must be boolean": "некорректный признак удаления",
+    "enabled must be boolean": "некорректный признак активности",
+    "Network or I/O error": "Ошибка сети или ввода-вывода",
+    "published version floor violated": "нарушена минимальная допустимая опубликованная версия",
     "partial": "завершено с предупреждениями",
     "All usable sources failed; last published snapshot preserved": "Нет успешно обработанных источников; предыдущий опубликованный снимок сохранён",
     "Some sources failed; their previous published APKs were retained": "Часть источников завершилась с ошибками; их ранее опубликованные APK сохранены",
@@ -260,4 +354,29 @@ def t(message):
 def error(message):
     if not message or LANG.get() != "ru":
         return message
-    return RU.get(message, "Ошибка. Технические подробности: " + message)
+    if message in RU:
+        return RU[message]
+    # Translate bounded, known diagnostic templates without translating
+    # package IDs, file names, tag names, or other user-provided data.
+    match = re.fullmatch(r"App ([0-9]+): (.+)", message)
+    if match and match[2] in RU:
+        return f"Приложение {match[1]}: {RU[match[2]]}"
+    match = re.fullmatch(r"(GitHub HTTP [0-9]{3}|Network or I/O error) after ([0-9]+) attempts", message)
+    if match:
+        return f"{RU.get(match[1], match[1])}; попыток: {match[2]}"
+    match = re.fullmatch(r"GitHub rate limit reached; retry after ([0-9]+) seconds", message)
+    if match:
+        return f"{RU['GitHub rate limit reached']}; повтор через {match[1]} сек."
+    match = re.fullmatch(r"(apksigner|aapt|fdroid|keytool|java|python3|/usr/bin/python3) unavailable or timed out", message)
+    if match:
+        return f"{match[1]}: инструмент недоступен или время ожидания истекло"
+    match = re.fullmatch(r"(apksigner|aapt) rejected APK \(exit ([0-9-]+)\)", message)
+    if match:
+        return f"{match[1]}: APK отклонён (код завершения {match[2]})"
+    match = re.fullmatch(r"(name|versionCode|versionName|versionCodeMajor)", message.removeprefix("Missing or ambiguous "))
+    if message.startswith("Missing or ambiguous ") and match:
+        return f"Поле {match[1]} отсутствует или неоднозначно"
+    match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_.]*(?:#[0-9]+)?): published version floor violated", message)
+    if match:
+        return f"{match[1]}: {RU['published version floor violated']}"
+    return "Ошибка. Технические подробности: " + message

@@ -35,3 +35,10 @@ a{color:var(--accent);overflow-wrap:anywhere}button,.button{font:inherit;display
 @media(max-width:540px){.app{padding:12px}.qr-zoom{justify-self:center}}
 
 .app-icon{object-fit:contain;background:var(--bg)}
+
+/* Keep long signed metadata and narrow mobile controls inside the viewport. */
+main,header,.panel,.connect-grid>div,.app-options label{min-width:0;max-width:100%}
+h1,h2,.app-actions,footer{overflow-wrap:anywhere}
+.topbar{flex-wrap:wrap}
+.language{min-width:0;max-width:100%}
+@media(max-width:360px){main{padding:18px 10px}.panel{padding:12px}.connect-grid{gap:16px}.app-options select{font-size:16px}.app .button{min-height:44px;display:inline-flex;align-items:center}}

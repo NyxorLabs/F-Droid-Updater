@@ -455,6 +455,50 @@ class AdminTests(unittest.TestCase):
         self.assertIn("Repository settings", self.request()[2])
 
 
+    def test_navigation_and_mobile_apk_picker(self):
+        for lang, label in (("ru", "Приложения и источники"), ("en", "Applications and sources")):
+            headers = {"HTTP_ACCEPT_LANGUAGE": lang}
+            _, _, body = self.request(headers=headers)
+            self.assertIn(f'href="#source-workflow">{label}</a>', body)
+            self.assertIn('href="#repository-status"', body)
+            self.assertIn('href="#repository-settings"', body)
+            self.assertIn('href="#configured-sources"', body)
+            self.assertLess(body.index('id="source-discovery"'), body.index('id="configured-sources"'))
+            name = "sample-" + "longfilename"*14 + "-arm64.apk"
+            assets = [Asset(17, name, 1048576, None, "", "v1", "example/app")]
+            with patch.object(self.app.github, "list_apks", return_value=assets):
+                code, _, body = self.request("/admin/discover", "POST", values={
+                    "csrf": self.app.csrf, "repository": "example/app"}, headers=headers)
+            self.assertEqual(code, "200")
+            self.assertIn('class="apk-choice"', body)
+            self.assertIn(f'<span>{name}<small>1.0 {"МиБ" if lang == "ru" else "MiB"}</small>', body)
+            self.assertIn('href="/admin/#source-workflow"', body)
+            self.assertIn("overflow-wrap:anywhere", body)
+
+    def test_localized_diagnostics_keep_original_identifiers(self):
+        from updater.github import TransferError
+        from updater.admin_i18n import LANG, error
+        token = LANG.set("ru")
+        try:
+            self.assertEqual(error("GitHub HTTP 503 after 3 attempts"), "GitHub HTTP 503; попыток: 3")
+            self.assertEqual(error("GitHub rate limit reached; retry after 60 seconds"),
+                             "Достигнут лимит запросов GitHub; повтор через 60 сек.")
+            self.assertEqual(error("App 2: invalid regular expression"),
+                             "Приложение 2: некорректное регулярное выражение")
+            self.assertEqual(error("org.example.app#2: published version floor violated"),
+                             "org.example.app#2: нарушена минимальная допустимая опубликованная версия")
+            self.assertEqual(error("aapt rejected APK (exit 1)"), "aapt: APK отклонён (код завершения 1)")
+        finally:
+            LANG.reset(token)
+        self.assertEqual(error("App 2: invalid regular expression"), "App 2: invalid regular expression")
+        with patch.object(self.app.github, "list_apks", side_effect=TransferError("Unsupported release tag")):
+            code, _, body = self.request("/admin/discover", "POST", values={
+                "csrf": self.app.csrf, "repository": "example/app"},
+                headers={"HTTP_ACCEPT_LANGUAGE": "ru"})
+        self.assertEqual(code, "400")
+        self.assertIn("Неподдерживаемый тег релиза", body)
+        self.assertNotIn("Технические подробности: Unsupported release tag", body)
+
     def test_variant_conflict_preserves_picker_and_selected_assets(self):
         from updater.discover import VariantConflict
         assets = [Asset(17, "reader-arm.apk", 1024, None, "", "v2", "example/reader"),
@@ -570,7 +614,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(code, "200")
         self.assertIn("Скачивание APK", body)
         self.assertIn("example.apk (2/5)", body)
-        self.assertIn("1.0 / 2.0 MiB (50%)", body)
+        self.assertIn("1.0 / 2.0 МиБ (50%)", body)
 
 
     def test_history_picker_and_fixed_tag_persistence(self):

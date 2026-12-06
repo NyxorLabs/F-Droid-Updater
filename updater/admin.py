@@ -403,7 +403,11 @@ class Admin:
                     f'<label>{t("Release tag (fixed version only)")}<input name="release_tag" value="{e("release_tag")}" maxlength="128" placeholder="android/v2.4.4"></label>'
                     f'<p class="note">{t("Changing the channel never downgrades a published APK.")}</p>'
                     f'<button type="submit">{t("Save changes" if app else "Add source")}</button></form>')
-        output = [f'<section class="sources-panel"><h2>{t("GitHub sources")} ({len(apps)})</h2>']
+        output = []
+        if not locked or self.worker is not None:
+            output.append(self.discovery_form())
+            output.append(f'<p class="workflow-shortcut"><a href="#configured-sources">{t("Configured sources")} ({len(apps)})</a></p>')
+        output.append(f'<section id="configured-sources" class="sources-panel"><h2>{t("GitHub sources")} ({len(apps)})</h2>')
         if not apps:
             output.append(f'<p>{t("No applications configured.")}</p>')
         output.append('<div class="source-list">')
@@ -449,8 +453,7 @@ class Admin:
             output.append("</div></details></article>")
         output.append("</div>")
         if not locked or self.worker is not None:
-            output.append(self.discovery_form() +
-                          f'<details><summary>{t("Advanced: manual source")}</summary>' + form() + '</details>')
+            output.append(f'<details><summary>{t("Advanced: manual source")}</summary>' + form() + '</details>')
         output.append(f'<p class="note">{t("Selected APKs are inspected before saving. First-use trust does not establish developer identity. Optional GPG key import in the browser is pending.")}</p></section>')
         return "".join(output)
 
@@ -474,11 +477,26 @@ class Admin:
 <html lang="{LANG.get()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>F-Droid Updater · {t("Administration")}</title>
 <style>
-:root{{color-scheme:light dark;font:16px system-ui}}body{{margin:0}}main{{max-width:760px;margin:auto;padding:28px 18px}}
+:root{{color-scheme:light dark;font:16px system-ui}}
+*,*::before,*::after{{box-sizing:border-box}}
+body{{margin:0;overflow-wrap:anywhere}}main{{max-width:796px;margin:auto;padding:28px 18px;min-width:0}}
+fieldset,form,section,details,output,code{{min-width:0;max-width:100%}}
+code,output,pre{{overflow-wrap:anywhere;white-space:pre-wrap}}
+.admin-navigation{{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}}
+.admin-navigation a,.workflow-shortcut a{{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid #8888;border-radius:8px;text-decoration:none}}
+.admin-navigation a:hover,.workflow-shortcut a:hover{{background:#8882}}
+#repository-status,#repository-settings,#source-workflow,#configured-sources{{scroll-margin-top:12px}}
+#configured-sources .source-list{{grid-template-columns:minmax(0,1fr)}}
 header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}
 section{{border:1px solid #8886;border-radius:12px;padding:20px;margin-top:20px}}h1{{font-size:1.55rem}}
 label{{display:block;margin:14px 0 5px}}input,textarea,button,select{{font:inherit;box-sizing:border-box}}
-input,textarea,select{{width:100%;padding:10px;border:1px solid #888;border-radius:7px;background:transparent}}
+input,textarea,select{{width:100%;min-width:0;max-width:100%;padding:10px;border:1px solid #888;border-radius:7px;background:transparent}}
+input[type=checkbox]{{width:auto;min-width:18px;height:18px;accent-color:#357c45}}
+button{{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
+.apk-choice{{display:flex;align-items:flex-start;gap:10px;padding:10px 0;margin:0;border-bottom:1px solid #8884;min-height:44px}}
+.apk-choice input{{flex:none;margin:3px 0 0}}
+.apk-choice span{{min-width:0;overflow-wrap:anywhere}}
+.apk-choice small{{display:block;opacity:.8;margin-top:3px}}
 button{{margin-top:18px;padding:10px 20px;border:0;border-radius:7px;background:#357c45;color:white;cursor:pointer;transition:background .15s,opacity .15s}}
 button:hover:not(:disabled){{background:#286337}}button:active:not(:disabled){{transform:translateY(1px)}}
 button:focus-visible,a:focus-visible{{outline:2px solid #6abf78;outline-offset:3px}}
@@ -513,7 +531,7 @@ button.source-secondary{{background:transparent;color:inherit;border:1px solid #
 button.source-secondary:hover:not(:disabled){{background:#8882}}
 button.source-danger{{background:transparent;color:inherit;border:1px solid #bd4d4d}}
 button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
-@media(max-width:480px){{main{{padding:18px 10px}}section{{padding:14px}}.source-card{{padding:12px}}.source-identity{{flex-basis:100%}}.source-meta{{gap:8px 10px}}.source-settings button{{width:100%}}}}
+@media(max-width:480px){{main{{padding:18px 10px}}section{{padding:12px}}.source-card{{padding:12px}}.source-identity{{flex-basis:100%}}.source-meta{{gap:8px 10px}}.source-settings button,#source-workflow button{{width:100%;min-height:44px}}.admin-navigation a{{flex:1 1 125px;justify-content:center;text-align:center}}h2{{font-size:1.2rem}}#release-history section{{padding:10px}}}}
 .error{{border:1px solid #bd4d4d;border-radius:8px;padding:12px;color:inherit;background:#bd4d4d22;overflow-wrap:anywhere}}
 .busy{{display:flex;align-items:center;gap:10px}}
 .busy::before{{content:"";width:14px;height:14px;flex-shrink:0;border:2px solid #888;border-top-color:#6abf78;border-radius:50%;animation:spin .85s linear infinite}}
@@ -523,10 +541,16 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 #certificate-review,#release-picker,#release-history,#source-discovery{{scroll-margin-top:12px}}
 #certificate-review code{{display:block;overflow-wrap:anywhere;white-space:normal;user-select:all}}
 #certificate-review .trust-review{{border:1px solid var(--border, #777);padding:12px;border-radius:8px;margin:12px 0}}
-</style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}" data-discovery-error="{escape(t("Could not load discovery result. Check the source list before retrying."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
-<p>{t("Administration")}</p><section><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
+</style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}" data-discovery-error="{escape(t("Could not load discovery result. Check the source list before retrying."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="{t("Language")}"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
+<p>{t("Administration")}</p>
+<nav class="admin-navigation" aria-label="{t("Administration navigation")}">
+<a href="#repository-status">{t("Repository status")}</a>
+<a href="#repository-settings">{t("Repository settings")}</a>
+<a href="#source-workflow">{t("Applications and sources")}</a>
+</nav>
+<section id="repository-status"><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
 {controls}</section>
-<section><h2>{t("Repository settings")}</h2><p role="status">{escape(error(message))}</p>
+<section id="repository-settings"><h2>{t("Repository settings")}</h2><p role="status">{escape(error(message))}</p>
 <form action="/admin/settings" method="post">
 <input type="hidden" name="csrf" value="{self.csrf}">
 <fieldset{disabled} style="border:0;padding:0;margin:0">
@@ -558,7 +582,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         and a["name"].endswith(".apk") for a in files) if isinstance(files, list) else 0
             kind = t("Pre-release" if item["prerelease"] else "Stable release")
             rows.append(f'<section><strong>{escape(tag)}</strong> · {kind} · {escape(date)}'
-                        f'<p>{count} APK</p>{select_form(tag) if count else ""}</section>')
+                        f'<p>{t("APK count")}: {count}</p>{select_form(tag) if count else ""}</section>')
         def page_form(number, label):
             return (f'<form action="/admin/discover" method="post"><input type="hidden" name="csrf" value="{self.csrf}">'
                     f'<input type="hidden" name="repository" value="{escape(repo, quote=True)}">'
@@ -568,14 +592,14 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 + ("".join(rows) if rows else f'<p>{t("No published releases on this page.")}</p>')
                 + (page_form(page - 1, "Previous page") if page > 1 else "")
                 + (page_form(page + 1, "Next page") if len(releases) == 20 and page < 10000 else "")
-                + f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
+                + f'<p><a href="/admin/#source-workflow">{t("Cancel")}</a></p></section>')
 
     def release_picker(self, ticket, assets, selected=(), keep=3, problem="", channel="stable"):
         repo = assets[0].repository
         options = "".join(
-            f'<label><input style="width:auto" type="checkbox" name="asset" value="{a.id}"'
-            f'{" checked" if a.id in selected else ""}> '
-            f'{escape(a.name)} ({a.size / 1048576:.1f} MiB)</label>' for a in assets)
+            f'<label class="apk-choice"><input type="checkbox" name="asset" value="{a.id}"'
+            f'{" checked" if a.id in selected else ""}>'
+            f'<span>{escape(a.name)}<small>{a.size / 1048576:.1f} {t("MiB")}</small></span></label>' for a in assets)
         alert = f'<p class="error" role="alert">{escape(problem)}</p>' if problem else ""
         return (f'<section id="release-picker"><h2>{escape(repo)} · {escape(assets[0].tag)}</h2>{alert}'
                 f'<p>{t("Select APKs. Variants of one package must have distinct Android versionCodes and the same signer.")}</p>'
@@ -588,7 +612,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 f'<p class="note">{t("Fixed release follows the selected tag. Automatic channels follow new releases; published APKs are never downgraded.")}</p>'
                 f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="{keep}" required></label>'
                 f'<p>{t("Inspect the selected APKs first. No source will be saved until you confirm the certificates.")}</p><button>{t("Check APKs")}</button></form>'
-                f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
+                f'<p><a href="/admin/#source-workflow">{t("Cancel")}</a></p></section>')
 
     def certificate_review(self, ticket, review, problem="", submitted=()):
         _, candidates, evidence, _, _ = review
@@ -636,7 +660,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 f'{t("I independently checked every certificate fingerprint and trust these sources.")}</label>'
                 f'<button>{t("Add application")}</button></form>'
                 f'<p>{t("Review expires after 15 minutes. Only filters matching the inspected APKs may be changed.")}</p>'
-                f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
+                f'<p><a href="/admin/#source-workflow">{t("Cancel")}</a></p></section>')
 
     def discover(self, start, path, form):
         # Serialize network inspection without holding the settings lock.
@@ -796,7 +820,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             total, received = value.get("total"), value.get("received")
             if type(total) is int and type(received) is int and 0 <= received <= total and total > 0:
                 item += (f'<progress value="{received}" max="{total}" style="width:100%"></progress>'
-                         f'<div>{received / 1048576:.1f} / {total / 1048576:.1f} MiB ({received * 100 / total:.0f}%)</div>')
+                         f'<div>{received / 1048576:.1f} / {total / 1048576:.1f} {t("MiB")} ({received * 100 / total:.0f}%)</div>')
             if value.get("variants"):
                 item += "<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(t(str(v.get("status", ""))))}</li>'
                                         for v in value["variants"]) + "</ul>"

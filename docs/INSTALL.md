@@ -97,3 +97,7 @@ The managed administration uses HTTP Basic authentication over trusted HTTPS. Be
 ### APK tool environment
 
 APK signature and metadata inspection use an allowlisted child environment and a private temporary HOME/working directory. The system tool path is /usr/bin:/bin in the supported Debian image; arbitrary parent PATH, Java/Python option variables and service secrets are not propagated. Repository commands and GPG use the same environment builder and only explicitly required signing passwords are passed to key operations. Synthetic NSS identity variables remain available for arbitrary non-root UID/GID. This is environment and descriptor hygiene, not a filesystem or network sandbox: the existing single-container runtime still shares a UID and storage privilege boundary with fdroidserver and Android parsers. Keep the existing container restrictions and trusted host/storage model.
+
+### Administration navigation and language
+
+Use the links at the top of the administration page to jump to status, settings or applications and sources. The discovery wizard precedes the configured source list, so adding an application does not require scrolling past existing sources. Russian and English UI labels and common diagnostics are localized; package IDs, filenames, tags and user-provided descriptions are preserved verbatim. Unknown technical diagnostics remain available for troubleshooting. Narrow-screen layout and long APK names have targeted responsive styling; final browser and device acceptance remains necessary.
