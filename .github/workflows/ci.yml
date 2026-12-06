@@ -157,11 +157,11 @@ jobs:
           echo "SIZE_PACKAGE_COUNT=$packages"
           printf 'Image bytes: %s (baseline %s)\n\nInstalled packages: %s (baseline 436)\n' "$size" "$baseline" "$packages" >> "$GITHUB_STEP_SUMMARY"
           docker run --rm --network none --read-only --entrypoint /bin/sh fdroid-updater:ci -ec '
-            test "$(dpkg-query -W -f="${db:Status-Status}" python3-munkres)" = installed
-            test "$(dpkg-query -W -f="${db:Status-Status}" python3-scipy 2>/dev/null || true)" != installed
+            test "$(dpkg-query -W -f="\${db:Status-Status}" python3-munkres)" = installed
+            test "$(dpkg-query -W -f="\${db:Status-Status}" python3-scipy 2>/dev/null || true)" != installed
             test -s /usr/share/doc/python3-munkres/copyright
             python3 -c "import munkres, fontTools; assert munkres.Munkres().compute([[1, 5], [5, 1]]) == [(0, 0), (1, 1)]"
-            dpkg-query -W -f="${Installed-Size}\t${Package}\t${Version}\n" | sort -nr
+            dpkg-query -W -f="\${Installed-Size}\t\${Package}\t\${Version}\n" | sort -nr
           '
       - name: Smoke test isolated runtime
         run: |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0-alpha.1.1 (development prerelease)
+
+- Correct shell quoting of dpkg-query format variables in the new runtime footprint measurement. No runtime dependency or functional change from alpha.1.
+
 ## 2.2.0-alpha.1 (development prerelease)
 
 - SIZE-003A: prefer Debian's supported python3-munkres alternative to python3-scipy for FontTools. Install the alternative before resolving runtime packages and fail the build if SciPy is installed. Preserve all runtime functionality and package/source accounting.
