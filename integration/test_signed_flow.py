@@ -854,6 +854,33 @@ class SignedFlow(unittest.TestCase):
             self.assertTrue(managed_cycle(paths, new_config, paused, None))
             self.assertEqual(managed_pointer.readlink(), renamed)
 
+            # Custom branding publishes offline, with the original inventory and key.
+            from io import BytesIO
+            from updater.repo_icon import save_icon, reset_icon, icon_bytes
+            custom = BytesIO()
+            Image.new("RGBA", (256, 256), (29, 80, 140, 255)).save(custom, format="PNG")
+            original_icon = (managed_pointer / "icons/icon.png").read_bytes()
+            save_icon(paths["config"], custom.getvalue())
+            desired = icon_bytes(paths["config"])
+            before = managed_pointer.readlink()
+            with patch("updater.managed.generate", side_effect=RepositoryError("fixture index failure")):
+                self.assertFalse(managed_cycle(paths, new_config, [variant_app, second], None))
+            self.assertEqual(managed_pointer.readlink(), before)
+            self.assertEqual((managed_pointer / "icons/icon.png").read_bytes(), original_icon)
+            self.assertTrue(managed_cycle(paths, new_config, [variant_app, second], None))
+            self.assertEqual((managed_pointer / "icons/icon.png").read_bytes(), desired)
+            self.assertEqual(verify_current(managed_pointer.resolve(), new_identity, [variant_app, second]), prior)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            self.assertEqual(floor_path.read_bytes(), floor_bytes)
+            custom_snapshot = managed_pointer.readlink()
+            self.assertTrue(managed_cycle(paths, new_config, paused, None))
+            self.assertEqual(managed_pointer.readlink(), custom_snapshot)
+            reset_icon(paths["config"])
+            self.assertTrue(managed_cycle(paths, new_config, [variant_app, second], None))
+            self.assertEqual((managed_pointer / "icons/icon.png").read_bytes(), original_icon)
+            self.assertEqual(verify_current(managed_pointer.resolve(), new_identity, [variant_app, second]), prior)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+
             # Single-command installation creates a distinct identity and signed floor.
             install_root = root / "install-root"
             ip, iu, istage, istate = (root / n for n in

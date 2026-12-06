@@ -44,6 +44,51 @@ class AdminTests(unittest.TestCase):
     def save(self, values=None, auth=True):
         return self.request("/admin/settings", "POST", auth, values or self.values)
 
+    def test_repository_icon_upload_preview_reset(self):
+        from PIL import Image
+        from updater.repo_icon import icon_bytes, MAX_ICON
+        def upload(payload, csrf=None, auth=True):
+            token = self.app.csrf if csrf is None else csrf
+            data = (b'--BoundaryTest\r\nContent-Disposition: form-data; name="csrf"\r\n\r\n'
+                    + token.encode() + b'\r\n--BoundaryTest\r\n'
+                    b'Content-Disposition: form-data; name="icon"; filename="test.png"\r\n'
+                    b'Content-Type: image/png\r\n\r\n' + payload + b'\r\n--BoundaryTest--\r\n')
+            return self.request("/admin/icon/upload", "POST", auth=auth,
+                content_type="multipart/form-data; boundary=BoundaryTest",
+                headers={"CONTENT_LENGTH": str(len(data)), "wsgi.input": io.BytesIO(data)})[0]
+        default = icon_bytes(self.config)
+        stream = io.BytesIO()
+        Image.new("RGBA", (640, 320), (12, 34, 56, 128)).save(stream, format="PNG")
+        png = stream.getvalue()
+        self.assertIn('enctype="multipart/form-data"', self.request()[2])
+        self.assertIn('img-src \'self\'', self.request()[1]["Content-Security-Policy"])
+        self.assertEqual(upload(png, auth=False), "401")
+        self.assertEqual(upload(png, csrf="wrong"), "403")
+        self.assertEqual(upload(b"not PNG"), "400")
+        self.assertEqual(upload(b"x" * (MAX_ICON + 1)), "400")
+        self.assertEqual(icon_bytes(self.config), default)
+        self.assertEqual(upload(png), "303")
+        saved = icon_bytes(self.config)
+        with Image.open(io.BytesIO(saved)) as image:
+            self.assertEqual(image.size, (512, 256))
+            self.assertEqual(image.getpixel((1, 1)), (12, 34, 56, 128))
+        self.assertEqual(upload(b"bad"), "400")
+        self.assertEqual(icon_bytes(self.config), saved)
+        env = {"PATH_INFO": "/admin/icon.png", "REQUEST_METHOD": "GET",
+               "HTTP_AUTHORIZATION": self.auth}
+        result = {}
+        def start(status, headers):
+            result.update(status=status, headers=dict(headers))
+        self.assertEqual(b"".join(self.app(env, start)), saved)
+        self.assertEqual(result["headers"]["Content-Type"], "image/png")
+        self.assertEqual(result["headers"]["Cache-Control"], "no-store")
+        self.assertEqual(self.request("/admin/icon.png", auth=False)[0], "401")
+        self.assertEqual(self.request("/admin/icon/reset", "POST",
+                         values={"csrf": "wrong"})[0], "403")
+        self.assertEqual(self.request("/admin/icon/reset", "POST",
+                         values={"csrf": self.app.csrf})[0], "303")
+        self.assertEqual(icon_bytes(self.config), default)
+
     def test_empty_storage_health_and_authentication(self):
         self.assertEqual(self.request("/health", auth=False)[0], "200")
         self.assertEqual(self.request(auth=False)[0], "401")

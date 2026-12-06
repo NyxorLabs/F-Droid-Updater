@@ -7,6 +7,7 @@ import stat
 import tempfile
 
 from .admin import Admin, MAX_BODY
+from .repo_icon import MAX_ICON_FORM
 from .migration import APK_NAME, IMAGE_SUFFIX, LEGACY_HELPERS, PUBLIC_INDEX
 
 ASSETS = {"/": "index.html", "/assets/favicon.svg": "favicon.svg",
@@ -369,7 +370,8 @@ def run_web():
         # Bind every listener before starting the update worker or serving HTTP.
         def listener(application, number, threads):
             return create_server(application, host="0.0.0.0", port=number, threads=threads,
-                                 channel_timeout=60, max_request_body_size=MAX_BODY, expose_tracebacks=False)
+                                 channel_timeout=60, max_request_body_size=MAX_ICON_FORM if (port is None or number == port) else MAX_BODY,
+                                 expose_tracebacks=False)
         threads = []
         stopped = threading.Event()
         errors = []

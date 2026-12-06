@@ -11,7 +11,8 @@ import time
 import uuid
 
 from .apk import atomic_json, VerificationError
-from .branding import repository_icon
+from .repo_icon import icon_bytes
+import hashlib
 from .config import ConfigError
 from .github import TransferError
 from .migration import credentials, export_public, generate, signed_json
@@ -186,6 +187,12 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         published_data = dict(data, repo_url=address)
     existing = verify_current(current, published_data, apps, allow_empty=True) if current else {}
     changing_url = current is not None and published_data["repo_url"] != config["url"]
+    desired_icon = icon_bytes(paths["config"])
+    desired_icon_digest = hashlib.sha256(desired_icon).hexdigest()
+    def has_icon(index):
+        return any(item.get("sha256") == desired_icon_digest
+                   for item in index.get("repo", {}).get("icon", {}).values())
+    changing_icon = current is not None and not has_icon(read_object(current / "index-v2.json"))
     data = dict(data, repo_url=config["url"])
     high = variant_floor(existing, apps)
     removed_keys = {variant_key(app.id, slot) for app in apps
@@ -209,7 +216,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         completed = 0
         # A domain change republishes exactly the verified APK inventory,
         # independently of network availability or pending source changes.
-        for app in (() if changing_url else apps):
+        for app in (() if changing_url or changing_icon else apps):
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
             if app.removed:
@@ -323,7 +330,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         branding_matches = (localized(branding.get("name")) == config["name"]
                             and localized(branding.get("description")) == config["description"])
         icon_marker = paths["state"] / "app-icon-schema.json"
-        if (current and not changing_url and connected and branding_matches and expected == existing
+        if (current and not changing_url and not changing_icon and connected and branding_matches and expected == existing
                 and icon_snapshot_ready(icon_marker, current)
                 and 0 <= time.time() - (current / "entry.jar").stat().st_mtime < 86400):
             verify_app_icons(current)
@@ -331,7 +338,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         repo = work / "repo"
         repo.mkdir()
         (work / "metadata").mkdir()
-        repository_icon(work / "icon.png")
+        (work / "icon.png").write_bytes(desired_icon)
         for versions in expected.values():
             for name, digest, size, _ in versions.values():
                 target = repo / name
@@ -358,6 +365,8 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
             if verify_current(candidate, data, apps, allow_empty=True) != expected:
                 raise RepositoryError("Exported snapshot differs from verified inventory")
             verify_app_icons(candidate)
+            if not has_icon(read_object(candidate / "index-v2.json")):
+                raise RepositoryError("Published repository icon differs from configured icon")
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
             # Flush the candidate before switching the public pointer.
@@ -456,7 +465,13 @@ def run_cycle(paths, config, apps, client, stop=None):
         try:
             snapshot = current_snapshot(paths["public"])
             if snapshot:
-                address = read_object(snapshot / "index-v2.json").get("repo", {}).get("address")
+                branding = read_object(snapshot / "index-v2.json").get("repo", {})
+                address = branding.get("address")
+                icons = branding.get("icon", {})
+                for item in icons.values():
+                    if item.get("name") == "/icons/icon.png":
+                        report["published_icon_sha256"] = item.get("sha256")
+                        break
                 if isinstance(address, str) and valid_url(address):
                     report["published_url"] = address
         except (OSError, ValueError, RepositoryError):

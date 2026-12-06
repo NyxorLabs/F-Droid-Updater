@@ -100,7 +100,7 @@ Set these in Docker Compose `environment:` or the TrueNAS Custom App environment
 | `FDROID_DATA_DIR` | `/data` | Persistent data path; leave unchanged for standard deployments. |
 | `FDROID_REPOSITORY_DIR` | `/data/repository` | Repository storage, optionally a separate persistent mount. |
 
-Repository name, description, URL, update interval (300–604800 seconds, default 21600) and sources are configured in the web UI. Keep passwords and tokens private.
+Repository name, description, URL, update interval (300–604800 seconds, default 21600) and sources are configured in the web UI. Upload or reset the repository icon in the admin UI (PNG up to 2 MiB, 16–1024 pixels per side, scaled to at most 512 pixels). The signed index is regenerated with the existing key without downloading APKs again. Keep passwords and tokens private.
 
 ## Security
 

@@ -5,6 +5,16 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Repository icon": "Иконка репозитория",
+    "Configured repository icon": "Настроенная иконка репозитория",
+    "PNG up to 2 MiB, 16–1024 pixels per side; larger icons are scaled to 512 pixels. The signed index is updated automatically.": "PNG до 2 МиБ, от 16 до 1024 пикселей по каждой стороне; большие изображения уменьшаются до 512 пикселей. Подписанный индекс обновляется автоматически.",
+    "Choose PNG": "Выбрать PNG",
+    "Upload icon": "Загрузить иконку",
+    "Restore default icon": "Восстановить стандартную иконку",
+    "Invalid stored repository icon": "Некорректная сохранённая иконка репозитория",
+    "Repository icon must be a PNG file up to 2 MiB": "Иконка должна быть PNG-файлом до 2 МиБ",
+    "Published repository icon differs from configured icon": "Опубликованная иконка не соответствует настроенной",
+    "Repository icon change pending publication.": "Изменение иконки ожидает публикации.",
     "This description is shared across interface languages and is displayed as entered.": "Это общее описание для всех языков интерфейса. Оно отображается в том виде, в котором вы его ввели.",
     "APK filename matching input exceeds limits": "Превышены ограничения входных данных фильтра имён APK",
     "APK filename filter exceeded matching time limit": "Превышено время обработки фильтра имён APK",

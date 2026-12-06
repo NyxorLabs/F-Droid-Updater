@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1-rc.2 (release candidate)
+
+- REPO-ICON-001: authenticated repository icon preview, PNG upload and default reset. Validate and sanitize PNGs, persist the configured icon atomically, regenerate the signed index offline, retain the previous snapshot on failure.
+- Add administration and signed integration regression tests. Existing signing keys, APKs and settings remain unchanged.
+
 ## 2.1.1-rc.1 (release candidate)
 
 - REPO-URL-001: allow confirmed public URL changes in the managed admin UI, preserving the original signing key, APK inventory and version floor. Republish signed indexes and onboarding files without fetching APKs, retain the previous snapshot on preparation failure, and report the published address.

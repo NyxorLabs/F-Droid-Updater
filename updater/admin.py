@@ -26,6 +26,7 @@ from .discover import inspect_selected, VariantConflict, review_patterns, check_
 from .sources import normalize_repository
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
+from .repo_icon import MAX_ICON_FORM, icon_bytes, parse_icon_form, reset_icon, save_icon
 from .config import ConfigError, RELEASE_CHANNELS, valid_release_tag, validate_release_policy
 from .sources import Sources, SOURCE_FIELDS, POLICY_FIELDS
 
@@ -318,13 +319,52 @@ class Admin:
             return False, None
 
     def respond(self, start, status, body, content_type="text/html; charset=utf-8", extra=()):
-        payload = t(body).encode("utf-8")
+        payload = body if isinstance(body, bytes) else t(body).encode("utf-8")
         headers = [("Content-Type", content_type), ("Content-Length", str(len(payload))),
                    ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                    ("Referrer-Policy", "no-referrer"),
-                   ("Content-Security-Policy", f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
+                   ("Content-Security-Policy", f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")]
         start(status, headers + list(extra))
         return [payload]
+
+    def icon_panel(self):
+        disabled = " disabled" if self.identity_exists() and self.worker is None else ""
+        return (f'<h3>{t("Repository icon")}</h3>'
+                f'<img src="/admin/icon.png" width="96" height="96" style="object-fit:contain" alt="{t("Configured repository icon")}">'
+                f'<p class="note">{t("PNG up to 2 MiB, 16–1024 pixels per side; larger icons are scaled to 512 pixels. The signed index is updated automatically.")}</p>'
+                '<form action="/admin/icon/upload" method="post" enctype="multipart/form-data">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<label>{t("Choose PNG")}<input type="file" name="icon" accept="image/png,.png" required{disabled}></label>'
+                f'<button type="submit"{disabled}>{t("Upload icon")}</button></form>'
+                '<form action="/admin/icon/reset" method="post">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<button type="submit"{disabled}>{t("Restore default icon")}</button></form>')
+
+    def upload_icon(self, environ, start):
+        try:
+            length = int(environ.get("CONTENT_LENGTH", ""))
+            if not 0 < length <= MAX_ICON_FORM:
+                raise ValueError("Invalid form")
+            raw = environ["wsgi.input"].read(length)
+            if len(raw) != length:
+                raise ValueError("Invalid form")
+            csrf, payload = parse_icon_form(environ.get("CONTENT_TYPE", ""), raw)
+        except (ValueError, UnicodeError):
+            return self.respond(start, "400 Bad Request", "Invalid form")
+        if not hmac.compare_digest(csrf, self.csrf.encode("ascii")):
+            return self.respond(start, "403 Forbidden", "Invalid form token")
+        with self.lock:
+            if self.identity_exists() and self.worker is None:
+                return self.respond(start, "409 Conflict", "Update worker unavailable")
+            try:
+                current, apps = self.read(), self.sources.read()
+                save_icon(self.directory, payload)
+                self.notify_worker()
+            except RepositoryError as exc:
+                return self.respond(start, "400 Bad Request", self.page(current, str(exc), apps))
+            except (ValueError, OSError):
+                return self.respond(start, "503 Service Unavailable", "Settings could not be saved")
+        return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/#repository-settings")])
 
     def channel_label(self, channel):
         labels = {"stable": "Stable releases only", "prerelease": "Pre-releases only (Pre-release)",
@@ -570,7 +610,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 <label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3" aria-describedby="description-help">{e("description")}</textarea>
 <p class="note" id="description-help">{t("This description is shared across interface languages and is displayed as entered.")}</p>
 <label for="interval">{t("Update interval (seconds)")}</label><input id="interval" name="interval" type="number" min="300" max="604800" required value="{e("interval")}">
-<button type="submit">{t("Save settings")}</button></fieldset></form></section>
+<button type="submit">{t("Save settings")}</button></fieldset></form>{self.icon_panel()}</section>
 <div id="source-workflow" data-wizard="{str(bool(wizard)).lower()}">{wizard or self.source_panel(apps, self.identity_exists())}</div>
 <footer><p><a href="{source}">{t("Source code (GPL-3.0-only)")}</a> · <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases">{t("Release source materials and licenses")}</a></p></footer></main><script>{ADMIN_SCRIPT}</script></body></html>"""
 
@@ -842,6 +882,12 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             address_status = f'<p>{t("Published repository URL")}: {escape(published)}</p>'
             if published != configured["url"]:
                 address_status += f'<p class="note">{t("Address change pending; the previous signed repository remains published until the new index is ready.")}</p>'
+        try:
+            published_icon = report.get("published_icon_sha256")
+            if published_icon and published_icon != hashlib.sha256(icon_bytes(self.directory)).hexdigest():
+                address_status += f'<p class="note">{t("Repository icon change pending publication.")}</p>'
+        except (OSError, RepositoryError):
+            pass
         return (f'<p>{t("Update status")}: {status} · {t("Publication")}: {publication}</p>'
                 + address_status
                 + (f'<p>{t("Current stage")}: {phase}</p>' if phase else "")
@@ -879,7 +925,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/sources/variant", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
+        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/icon.png", "/admin/icon/upload", "/admin/icon/reset", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/sources/variant", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         authenticated, retry_after = self.authenticate(environ)
         if retry_after is not None:
@@ -889,6 +935,15 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             return self.respond(start, "401 Unauthorized", "Authentication required",
                                 "text/plain; charset=utf-8",
                                 [("WWW-Authenticate", 'Basic realm="F-Droid Updater", charset="UTF-8"')])
+        if path == "/admin/icon.png":
+            if method != "GET":
+                return self.respond(start, "405 Method Not Allowed", "Method not allowed", extra=[("Allow", "GET")])
+            try:
+                return self.respond(start, "200 OK", icon_bytes(self.directory), "image/png")
+            except (OSError, RepositoryError):
+                return self.respond(start, "503 Service Unavailable", "Invalid stored repository icon")
+        if path == "/admin/icon/upload" and method == "POST":
+            return self.upload_icon(environ, start)
         if path == "/admin/status":
             if method != "GET":
                 return self.respond(start, "405 Method Not Allowed", "Method not allowed", extra=[("Allow", "GET")])
@@ -923,7 +978,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
                         {"ticket"} | ({"fingerprint", "confirm", "filter"} & set(form)) if path == "/admin/discover/confirm" else
                         {"id", "slot", "action"} | ({"pattern", "confirm"} & set(form)) if path == "/admin/sources/variant" else
-                        set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
+                        set() if path in ("/admin/update", "/admin/icon/reset") else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k not in ("asset", "fingerprint", "filter")):
                 raise ValueError()
             if path == "/admin/discover" and len({"page", "tag", "release_channel"} & set(form)) > 1:
@@ -971,6 +1026,8 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         if form.get("confirm_url") != ["yes"]:
                             raise ConfigError("Confirm repository address change")
                     atomic_json(self.path, candidate)
+                elif path == "/admin/icon/reset":
+                    reset_icon(self.directory)
                 elif path == "/admin/sources/save":
                     self.sources.save(form["original"][0], {k: form[k][0] for k in (*SOURCE_FIELDS, *POLICY_FIELDS) if k in form}, locked=locked)
                 elif path == "/admin/sources/variant":
@@ -1009,4 +1066,4 @@ def run_admin(config_dir, bootstrap):
     admin = Admin(config_dir, bootstrap, os.environ.get("FDROID_ADMIN_USER", "admin"),
                   os.environ.get("FDROID_ADMIN_PASSWORD", ""))
     serve(admin, host="0.0.0.0", port=8081, threads=4, channel_timeout=30,
-          max_request_body_size=MAX_BODY, expose_tracebacks=False)
+          max_request_body_size=MAX_ICON_FORM, expose_tracebacks=False)
