@@ -817,6 +817,43 @@ class SignedFlow(unittest.TestCase):
             self.assertFalse(list(managed_data.rglob("*.apk")))
             self.assertTrue(list(managed_bulk.rglob("*.apk")))
 
+            # Change the managed URL without GitHub access or changes to APKs,
+            # the signing key, or the publication floor. A failed signing run
+            # must leave the previous snapshot and its onboarding files live.
+            before = managed_pointer.readlink()
+            prior = verify_current(managed_pointer.resolve(), managed_identity, [variant_app, second])
+            floor_path = paths["bootstrap"] / "initialized/floor.json"
+            floor_bytes = floor_path.read_bytes()
+            credentials_path = paths["bootstrap"] / "initialized/secrets/migration.json"
+            credentials_bytes = credentials_path.read_bytes()
+            old_link = (managed_pointer / "repo-link.txt").read_bytes()
+            old_qr = (managed_pointer / "add-repo.png").read_bytes()
+            new_config = dict(config, url="https://renamed.example/fdroid/repo")
+            with patch("updater.managed.generate", side_effect=RepositoryError("fixture index failure")):
+                self.assertFalse(managed_cycle(paths, new_config, [variant_app, second], None))
+            self.assertEqual(managed_pointer.readlink(), before)
+            self.assertEqual((managed_pointer / "repo-link.txt").read_bytes(), old_link)
+            self.assertEqual((managed_pointer / "add-repo.png").read_bytes(), old_qr)
+            self.assertEqual(floor_path.read_bytes(), floor_bytes)
+            self.assertEqual(read_status(paths["state"])["published_url"], config["url"])
+            self.assertTrue(managed_cycle(paths, new_config, [variant_app, second], None))
+            self.assertNotEqual(managed_pointer.readlink(), before)
+            new_identity = dict(managed_identity, repo_url=new_config["url"])
+            self.assertEqual(verify_current(managed_pointer.resolve(), new_identity, [variant_app, second]), prior)
+            self.assertEqual(sha256_file(managed_key), key_hash)
+            self.assertEqual(credentials_path.read_bytes(), credentials_bytes)
+            self.assertEqual(floor_path.read_bytes(), floor_bytes)
+            self.assertEqual((managed_pointer / "repo-link.txt").read_text(),
+                             new_config["url"] + "?fingerprint=" + new_identity["fingerprint"] + "\n")
+            self.assertNotEqual((managed_pointer / "add-repo.png").read_bytes(), old_qr)
+            self.assertEqual(read_status(paths["state"])["published_url"], new_config["url"])
+            # Restart-equivalent cycle must accept the new signed URL with
+            # unchanged bootstrap credentials, without churning the snapshot.
+            renamed = managed_pointer.readlink()
+            paused = [replace(variant_app, enabled=False), replace(second, enabled=False)]
+            self.assertTrue(managed_cycle(paths, new_config, paused, None))
+            self.assertEqual(managed_pointer.readlink(), renamed)
+
             # Single-command installation creates a distinct identity and signed floor.
             install_root = root / "install-root"
             ip, iu, istage, istate = (root / n for n in

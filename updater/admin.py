@@ -467,11 +467,15 @@ class Admin:
             apps = self.sources.read()
         e = lambda k: escape(str(values[k]), quote=True)
         server_url = escape(server_url_for_display(values["url"]), quote=True)
-        status = "Repository URL and existing Android signer pins are locked; sources and update interval can be managed." if self.identity_exists() else (
+        status = "Existing Android signer pins are locked. The public URL can be changed without replacing the signing key." if self.identity_exists() else (
             "Settings saved. Configure GitHub sources below." if current else
             "Not configured. Save repository settings to get started.")
         disabled = " disabled" if self.identity_exists() and self.worker is None else ""
-        url_locked = " readonly" if self.identity_exists() else ""
+        url_locked = " readonly" if self.identity_exists() and self.worker is None else ""
+        url_confirmation = (
+            f'<label><input type="checkbox" name="confirm_url" value="yes"> {t("Confirm repository address change")}</label>'
+            f'<p class="note">{t("Changing the address republishes the signed index with the existing key. Configure HTTPS and update clients or keep the old address reachable.")}</p>'
+            if self.identity_exists() and self.worker is not None else "")
         controls = self.update_panel()
         source = "https://github.com/NyxorLabs/F-Droid-Updater"
         revision = os.environ.get("FDROID_SOURCE_REVISION", "")
@@ -561,6 +565,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 <label for="url">{t("Public HTTPS server URL")}</label><input id="url" name="url" type="url" required{url_locked} maxlength="2048" placeholder="https://fdroid.example.org" value="{server_url}" aria-describedby="url-help">
 <p class="note" id="url-help">{t("Enter the HTTPS address of your site. The repository path is added automatically. Existing full repository URLs are also accepted.")}</p>
 <p class="note">{t("Repository URL")}: <output id="repository-url" for="url">{e("url") if values["url"] else "—"}</output></p>
+{url_confirmation}
 <label for="name">{t("Name")}</label><input id="name" name="name" required maxlength="100" value="{e("name")}">
 <label for="description">{t("Description")}</label><textarea id="description" name="description" required maxlength="1000" rows="3" aria-describedby="description-help">{e("description")}</textarea>
 <p class="note" id="description-help">{t("This description is shared across interface languages and is displayed as entered.")}</p>
@@ -830,7 +835,15 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 item += "<ul>" + "".join(f'<li>{escape(str(v.get("asset", "")))}: {escape(t(str(v.get("status", ""))))}</li>'
                                         for v in value["variants"]) + "</ul>"
             items.append(item + "</li>")
+        address_status = ""
+        published = report.get("published_url")
+        configured = self.read()
+        if isinstance(published, str) and configured:
+            address_status = f'<p>{t("Published repository URL")}: {escape(published)}</p>'
+            if published != configured["url"]:
+                address_status += f'<p class="note">{t("Address change pending; the previous signed repository remains published until the new index is ready.")}</p>'
         return (f'<p>{t("Update status")}: {status} · {t("Publication")}: {publication}</p>'
+                + address_status
                 + (f'<p>{t("Current stage")}: {phase}</p>' if phase else "")
                 + f'<p>{message}</p><p>{t("Snapshots cleaned")}: {cleanup} {warning}</p><ul>{"".join(items)}</ul>')
 
@@ -904,7 +917,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=True,
                             max_num_fields=24 if path == "/admin/discover/confirm" else 16,
                             encoding="utf-8", errors="strict")
-            expected = (set(FIELDS) if path == "/admin/settings" else
+            expected = (set(FIELDS) | ({"confirm_url"} & set(form)) if path == "/admin/settings" else
                         (set(SOURCE_FIELDS) - ({"asset_pattern"} if "asset_pattern" not in form and form.get("original", [""])[0] else set())) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
                         {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
@@ -952,8 +965,11 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                     if current is None or submitted["url"].strip() != current["url"]:
                         submitted["url"] = public_repository_url(submitted["url"])
                     candidate = settings(submitted)
+                    if "confirm_url" in form and form["confirm_url"] != ["yes"]:
+                        raise ConfigError("Invalid form")
                     if locked and (current is None or current["url"] != candidate["url"]):
-                        raise ConfigError("Repository URL cannot be changed after activation")
+                        if form.get("confirm_url") != ["yes"]:
+                            raise ConfigError("Confirm repository address change")
                     atomic_json(self.path, candidate)
                 elif path == "/admin/sources/save":
                     self.sources.save(form["original"][0], {k: form[k][0] for k in (*SOURCE_FIELDS, *POLICY_FIELDS) if k in form}, locked=locked)

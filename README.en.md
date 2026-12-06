@@ -85,7 +85,7 @@ Stop the application and back up all persistent storage consistently. Preserve U
 4. Inspect the APKs and independently confirm developer certificate fingerprints. Save the sources and start an update.
 5. Open the public catalog, verify the repository signing fingerprint and connect F-Droid using the link or QR code.
 
-The typical repository URL is `https://fdroid.example.org/fdroid/repo`. Its signing identity and public URL are locked after initialization.
+The typical repository URL is `https://fdroid.example.org/fdroid/repo`. The signing identity is preserved after initialization. Confirm a public URL change in the admin UI to republish the index and QR code with the existing key and APKs, without downloading them again. The previous signed snapshot remains published until the new one is ready. Configure HTTPS and update clients or keep the old domain reachable.
 
 ## Environment variables
 

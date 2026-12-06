@@ -604,6 +604,18 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.save(dict(self.values, url="https://other.example"))[0], "400")
         self.assertEqual(self.app.read()["url"], before)
         self.assertIn('value="https://fdroid.example.org"', self.request()[2])
+        self.assertNotIn('required readonly', self.request()[2])
+        self.assertIn('name="confirm_url"', self.request()[2])
+        self.app.worker.wake.clear()
+        self.assertEqual(self.save(dict(self.values, url="https://other.example",
+                                        confirm_url="no"))[0], "400")
+        self.assertEqual(self.app.read()["url"], before)
+        self.assertEqual(self.save(dict(self.values, url="https://other.example",
+                                        confirm_url="yes", csrf="wrong"))[0], "403")
+        self.assertEqual(self.save(dict(self.values, url="https://other.example",
+                                        confirm_url="yes"))[0], "303")
+        self.assertEqual(self.app.read()["url"], "https://other.example/fdroid/repo")
+        self.assertTrue(self.app.worker.wake.is_set())
 
     def test_legacy_repo_path_unchanged_after_activation(self):
         from updater.managed import Worker

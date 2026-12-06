@@ -14,10 +14,10 @@ from .apk import atomic_json, VerificationError
 from .branding import repository_icon
 from .config import ConfigError
 from .github import TransferError
-from .migration import credentials, export_public, generate
+from .migration import credentials, export_public, generate, signed_json
 from .migrated import assert_floor, latest_records, retained, select_update, verify_current
 from .onboarding import connection_files, connection_state, write_connection
-from .repository import RepositoryError, create_key, key_fingerprint, read_object
+from .repository import RepositoryError, create_key, key_fingerprint, read_object, valid_url
 from .scheduler import cycle_lock, emit, read_status, SchedulerError
 from .selection import SelectionError
 from .staging import sha256_file, stage
@@ -148,7 +148,7 @@ def identity(paths, config):
     if secret_dir.is_symlink() or not secret_dir.is_dir():
         raise RepositoryError("Missing original signing identity")
     data, key = credentials(secret_dir)
-    if data["repo_url"] != config["url"] or key_fingerprint(
+    if key_fingerprint(
             secret_dir, key, data["alias"], data["store_password"]) != data["fingerprint"]:
         raise RepositoryError("Repository URL or signing identity changed")
     floor_path = initialized / "floor.json"
@@ -174,7 +174,19 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     if current is None and floor:
         raise RepositoryError("Published repository is missing; restore its storage")
     on_phase("verifying_repository")
-    existing = verify_current(current, data, apps, allow_empty=True) if current else {}
+    # The bootstrap credentials preserve the original key and URL. The
+    # authenticated current snapshot is authoritative for the published URL.
+    # This avoids a two-file commit between credentials and the public pointer.
+    published_data = data
+    if current:
+        signed = signed_json(current / "index-v1.jar", data["fingerprint"], deprecated=True)
+        address = signed.get("repo", {}).get("address")
+        if not isinstance(address, str) or not valid_url(address):
+            raise RepositoryError("Invalid signed repository URL")
+        published_data = dict(data, repo_url=address)
+    existing = verify_current(current, published_data, apps, allow_empty=True) if current else {}
+    changing_url = current is not None and published_data["repo_url"] != config["url"]
+    data = dict(data, repo_url=config["url"])
     high = variant_floor(existing, apps)
     removed_keys = {variant_key(app.id, slot) for app in apps
                     for slot in range(len(app.patterns))
@@ -184,7 +196,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     floor.update(high)
     retired = set(floor) - set(high)
     helpers = connection_files(data)
-    connected = connection_state(current, helpers) if current else False
+    connected = connection_state(current, connection_files(published_data)) if current else False
     # Refresh the persisted floor from the authenticated current snapshot.
     atomic_json(floor_path, {"fingerprint": data["fingerprint"], "packages": floor, "retired": sorted(retired)})
     expected = {p: dict(v) for p, v in existing.items()}
@@ -195,7 +207,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         work = Path(tmp)
         failures = 0
         completed = 0
-        for app in apps:
+        # A domain change republishes exactly the verified APK inventory,
+        # independently of network availability or pending source changes.
+        for app in (() if changing_url else apps):
             if stop.is_set():
                 raise SchedulerError("Shutdown requested")
             if app.removed:
@@ -309,7 +323,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
         branding_matches = (localized(branding.get("name")) == config["name"]
                             and localized(branding.get("description")) == config["description"])
         icon_marker = paths["state"] / "app-icon-schema.json"
-        if (current and connected and branding_matches and expected == existing
+        if (current and not changing_url and connected and branding_matches and expected == existing
                 and icon_snapshot_ready(icon_marker, current)
                 and 0 <= time.time() - (current / "entry.jar").stat().st_mtime < 86400):
             verify_app_icons(current)
@@ -327,7 +341,8 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 if target.stat().st_size != size or sha256_file(target) != digest:
                     raise RepositoryError("APK changed during publication")
         on_phase("building_index")
-        generate(work, secret_dir, config, expected, allow_empty=True, resolve_app_icons=True)
+        generate(work, secret_dir, config, expected, allow_empty=True, resolve_app_icons=True,
+                 repo_url=data["repo_url"])
         verify_app_icons(repo, report_missing=True)
         on_phase("publishing")
         snapshots = public / "snapshots"
@@ -436,6 +451,16 @@ def run_cycle(paths, config, apps, client, stop=None):
         except Exception as exc:
             report["status"] = "failed"
             report["error"] = "Unexpected " + type(exc).__name__
+        # Report the actual public address even if a requested change failed.
+        # This is display metadata only; trust is established in publish_cycle.
+        try:
+            snapshot = current_snapshot(paths["public"])
+            if snapshot:
+                address = read_object(snapshot / "index-v2.json").get("repo", {}).get("address")
+                if isinstance(address, str) and valid_url(address):
+                    report["published_url"] = address
+        except (OSError, ValueError, RepositoryError):
+            pass
         report["finished_at"] = int(time.time())
         save()
         emit("managed_cycle_finished", status=report["status"], publication=report["publication"],

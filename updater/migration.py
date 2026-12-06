@@ -233,8 +233,13 @@ def verify_repo_icon(repo, index):
             raise RepositoryError("Repository icon differs from signed index")
 
 
-def generate(work, secret_dir, legacy, expected, *, allow_empty=False, resolve_app_icons=False):
+def generate(work, secret_dir, legacy, expected, *, allow_empty=False, resolve_app_icons=False,
+             repo_url=None):
     data, key = credentials(secret_dir)
+    if repo_url is not None:
+        if not isinstance(repo_url, str) or not valid_url(repo_url):
+            raise RepositoryError("Invalid signed repository URL")
+        data = dict(data, repo_url=repo_url)
     config = {"repo_url": data["repo_url"], "repo_name": legacy.get("name", "F-Droid"),
               "repo_description": legacy.get("description", "F-Droid repository"),
               "repo_icon": "icon.png", "archive_older": 0, "keystore": str(key),
