@@ -71,8 +71,8 @@ Keep third-party notices and required source materials in the release workflow. 
 
 | Task | Scope | Status |
 | --- | --- | --- |
-| SEC-005 | F-03 bounded filename filter matching | rc.6.1 implementation; CI pending |
-| UI-002 | F-06 single variant editor | rc.6.1 implementation; CI pending |
+| SEC-005 | F-03 bounded filename filter matching | rc.6.1 unit tests passed; signed integration failed on a test-local duplicate import; rc.6.1.1 full CI pending |
+| UI-002 | F-06 single variant editor | rc.6.1 unit tests passed; rc.6.1.1 full CI pending |
 | DOCS-002 | F-02 registry writer controls and F-05 common description | rc.6.1 documentation updated; operational confirmation pending |
 | SEC-006 | F-01 residual parser/key boundary | explicit owner decision required; no acceptance assumed |
 | INSTALL-003 | F-04 private admin, exact stable image and Android acceptance | pending |

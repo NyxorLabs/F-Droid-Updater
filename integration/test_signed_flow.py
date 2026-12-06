@@ -763,7 +763,6 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(read_status(paths["state"])["status"], "failed")
             # A real bounded regex failure is a source failure, not a global
             # failure. Reuse the same signed fixtures and keep its old floor.
-            from updater.selection import select_asset
             class SlowFilterClient(MixedClient):
                 def latest_variants(self, selected):
                     select_asset(selected, {"draft": False, "prerelease": False,

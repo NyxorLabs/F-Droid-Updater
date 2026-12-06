@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0-rc.6.1.1 (release candidate)
+
+- Fix the signed integration test's duplicate function-local select_asset import, which shadowed the module-level import and caused UnboundLocalError before the new bounded-filter scenario could run.
+- RC.6.1 CI passed 171 unit tests and 8 web tests but stopped at the first signed integration run; no image was published. Runtime behavior, resource limits and test assertions are unchanged. Repeat all CI gates before acceptance.
+
 ## 2.1.0-rc.6.1 (release candidate)
 
 - SEC-005 / final audit F-03: bound filename regex matching in selection, discovery review and existing-variant overlap checks using a short-lived worker with timeout and resource limits; translate failures to source or form errors.
