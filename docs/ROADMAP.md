@@ -13,7 +13,7 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | UPDATE-004 | GitHub release history, pre-release channels and exact tags | alpha.13.3 CI and user acceptance passed |
 | UPDATE-003 | Remove published applications and prune obsolete snapshots | alpha.13.3 user acceptance passed |
 | RELEASE-001 | Automated versioned image publication and corresponding license/source materials | alpha.12.1 CI and publication passed |
-| INSTALL-001 | TrueNAS Custom App acceptance | alpha.16.1 user confirms container upgrade, settings/apps retained and update succeeds; final before/after key and APK hash evidence pending |
+| INSTALL-001 | TrueNAS Custom App acceptance | rc.1.2 user acceptance: before/after SHA-256 identical for keystore, settings, source configuration and all 8 APKs |
 | WEB-001 | Compact public catalog, version/ABI selection, local icons and QR enlargement | alpha.16.1 CI and user acceptance passed |
 | WEB-001A | Resource-table icon fallback and signed icon HTTP validation | alpha.15 CI passed; PNG/WebP icons confirmed on TrueNAS |
 | ADMIN-004 | In-place APK discovery and result focus | alpha.15 CI and browser acceptance passed |
@@ -21,7 +21,15 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | WEB-001B | Confined static Android XML icon rendering | alpha.16.1 CI passed; user acceptance 6/6 including Lagrange in web and F-Droid |
 | SEC-001 | Release security review and dependency scan | alpha.16.1 CI gate passed; residual dependency findings documented; RC scan and explicit release risk review pending |
 | DOCS-001 | Current single-container installation and bilingual README | rc.1.2 documentation updated; acceptance pending |
-| RELEASE-002 | 2.1.0 stable | rc.1.1 UID/GID tests passed; invalid-port smoke step failed without diagnostic output; rc.1.2 CI and final TrueNAS acceptance pending; no latest promotion |
+| RELEASE-002 | 2.1.0 stable | rc.1.2 CI and storage acceptance passed; independent audit NO-GO; stable blocked |
+| SEC-002 | AUD-01: explicit certificate review before saving discovered sources | rc.2 CI and acceptance pending |
+| UPDATE-005 | AUD-02: prerelease filename filters | Planned |
+| UPDATE-006 | AUD-03: variant lifecycle | Planned |
+| UPDATE-007 | AUD-02: independent source updates | Planned |
+| SEC-003 | Audit: authorization throttling | Planned |
+| SEC-004 | Audit: parser environment isolation | Planned |
+| UPDATE-008 | Audit: slash in Git tags | Planned |
+| UI-001 | Audit: localization and mobile navigation | Planned |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 
 ## ADMIN-SEC-001 — Administration access isolation

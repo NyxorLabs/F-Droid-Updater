@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from updater.github import Asset
 from updater.config import App
+from updater.apk import ApkInfo
 from urllib.parse import urlencode
 
 from updater.admin import Admin, MAX_BODY
@@ -134,6 +135,22 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.app.sources.path.read_bytes(), before)
 
 
+    def mocked_inspection(self, app):
+        def inspect(client, assets, ids, work, keep, *, evidence):
+            for asset in assets:
+                if asset.id in ids:
+                    evidence.append((asset.name, asset.tag,
+                                     ApkInfo(app.id, 32, "1.0", app.signer_sha256), "b"*64))
+            return [app]
+        return inspect
+
+    def confirm_review(self, fingerprint="a"*64, **overrides):
+        ticket = next(reversed(self.app.reviews))
+        values = {"csrf": self.app.csrf, "ticket": ticket, "fingerprint": fingerprint,
+                  "confirm": "yes"}
+        values.update(overrides)
+        return self.request("/admin/discover/confirm", "POST", values=values)
+
     def test_discovery_uses_server_side_asset_selection(self):
         assets = [Asset(17, "app-1.0-arm64.apk", 1024, None, "", "v1.0", "example/app"),
                   Asset(18, "app-1.0-x86.apk", 1024, None, "", "v1.0", "example/app")]
@@ -145,13 +162,73 @@ class AdminTests(unittest.TestCase):
             lookup.assert_called_once_with("example/app")
         ticket, = self.app.discovery
         app = App("org.example.app", "example/app", r"app-[0-9.]+-arm64\.apk", 3, "a"*64)
-        with patch("updater.admin.inspect_selected", return_value=[app]) as inspect:
-            code, _, _ = self.request("/admin/discover/add", "POST", values={
+        with patch("updater.admin.inspect_selected", side_effect=self.mocked_inspection(app)) as inspect:
+            code, _, body = self.request("/admin/discover/add", "POST", values={
                 "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3"})
-            self.assertEqual(code, "303")
-            inspect.assert_called_once_with(self.app.github, assets, {17}, self.app.work, 3)
+            self.assertEqual(code, "200")
+            inspect.assert_called_once()
+            self.assertEqual(inspect.call_args.args, (self.app.github, assets, {17}, self.app.work, 3))
+            self.assertIn('id="certificate-review"', body)
+            self.assertIn("a"*64, body)
+            self.assertIn("b"*64, body)
+            self.assertIn("versionCode: 32", body)
+            self.assertIn("app-1.0-arm64.apk", body)
+            self.assertFalse(self.app.sources.path.exists())
+            self.assertNotIn(ticket, self.app.discovery)
+            review_ticket = next(iter(self.app.reviews))
+            self.assertNotEqual(review_ticket, ticket)
+            self.assertEqual(self.confirm_review("c"*64)[0], "400")
+            self.assertEqual(self.confirm_review(confirm="no")[0], "400")
+            self.assertEqual(self.confirm_review(csrf="wrong")[0], "403")
+            self.assertEqual(self.confirm_review(asset="18")[0], "400")
+            self.assertEqual(self.confirm_review(release_channel="all")[0], "400")
+            self.assertEqual(self.confirm_review(ticket=ticket)[0], "400")
+            self.assertFalse(self.app.sources.path.exists())
+            self.assertEqual(self.confirm_review(":".join(["AA"]*32))[0], "303")
+            self.assertEqual(inspect.call_count, 1)
         self.assertEqual(load_config(self.config / "apps.yml"), (app,))
-        self.assertNotIn(ticket, self.app.discovery)
+        self.assertNotIn(review_ticket, self.app.reviews)
+        self.assertEqual(self.request("/admin/discover/confirm", "POST", values={
+            "csrf": self.app.csrf, "ticket": review_ticket, "fingerprint": "a"*64,
+            "confirm": "yes"})[0], "400")
+
+    def test_certificate_review_expiry_and_existing_signer_conflict(self):
+        assets = [Asset(17, "app-1.0.apk", 1024, None, "", "v1.0", "example/app")]
+        app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
+        def review():
+            with patch.object(self.app.github, "list_apks", return_value=assets):
+                self.assertEqual(self.request("/admin/discover", "POST", values={
+                    "csrf": self.app.csrf, "repository": "example/app"})[0], "200")
+            ticket = next(reversed(self.app.discovery))
+            with patch("updater.admin.inspect_selected", side_effect=self.mocked_inspection(app)):
+                self.assertEqual(self.request("/admin/discover/add", "POST", values={
+                    "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3"})[0], "200")
+            return next(reversed(self.app.reviews))
+        ticket = review()
+        stored = self.app.reviews[ticket]
+        self.app.reviews[ticket] = (stored[0]-901, *stored[1:])
+        self.assertEqual(self.confirm_review()[0], "400")
+        self.assertFalse(self.app.sources.path.exists())
+        from dataclasses import replace
+        self.app.sources.add_discovered([replace(app, signer_sha256="c"*64)])
+        before = self.app.sources.path.read_bytes()
+        review()
+        self.assertEqual(self.confirm_review()[0], "400")
+        self.assertEqual(self.app.sources.path.read_bytes(), before)
+
+    def test_certificate_review_requires_all_package_fingerprints(self):
+        first = App("org.example.app", "example/app", r"first\.apk", 3, "a"*64)
+        second = App("org.example.other", "example/app", r"other\.apk", 3, "c"*64)
+        import time
+        self.app.reviews["review"] = (
+            time.monotonic(), (first, second),
+            (("first.apk", "v1", ApkInfo(first.id, 1, "1", first.signer_sha256), "b"*64),
+             ("other.apk", "v1", ApkInfo(second.id, 1, "1", second.signer_sha256), "d"*64)), True)
+        self.assertEqual(self.confirm_review()[0], "400")
+        self.assertEqual(self.confirm_review(["c"*64, "a"*64])[0], "400")
+        self.assertFalse(self.app.sources.path.exists())
+        self.assertEqual(self.confirm_review(["a"*64, "c"*64])[0], "303")
+        self.assertEqual(self.app.sources.read(), (first, second))
 
     def test_discovery_rejects_untrusted_repository_and_expired_ticket(self):
         with patch.object(self.app.github, "list_apks") as lookup:
@@ -403,10 +480,11 @@ class AdminTests(unittest.TestCase):
             lookup.assert_called_once_with("example/app", "2.4.4")
         ticket, = self.app.discovery
         app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
-        with patch("updater.admin.inspect_selected", return_value=[app]):
+        with patch("updater.admin.inspect_selected", side_effect=self.mocked_inspection(app)):
             self.assertEqual(self.request("/admin/discover/add", "POST", values={
                 "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3",
-                "release_channel": "fixed"})[0], "303")
+                "release_channel": "fixed"})[0], "200")
+        self.assertEqual(self.confirm_review()[0], "303")
         saved = self.app.sources.read()[0]
         self.assertEqual((saved.release_channel, saved.release_tag), ("fixed", "2.4.4"))
         self.assertEqual(self.source_save(original=saved.id, release_channel="all", release_tag="2.4.4")[0], "303")
@@ -440,10 +518,11 @@ class AdminTests(unittest.TestCase):
         ticket = next(reversed(self.app.discovery))
         add = {"csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3"}
         app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
-        with patch("updater.admin.inspect_selected", return_value=[app]) as inspect:
+        with patch("updater.admin.inspect_selected", side_effect=self.mocked_inspection(app)) as inspect:
             self.assertEqual(self.request("/admin/discover/add", "POST", values=dict(add, release_channel="stable"))[0], "400")
             inspect.assert_not_called()
-            self.assertEqual(self.request("/admin/discover/add", "POST", values=dict(add, release_channel="prerelease"))[0], "303")
+            self.assertEqual(self.request("/admin/discover/add", "POST", values=dict(add, release_channel="prerelease"))[0], "200")
+        self.assertEqual(self.confirm_review()[0], "303")
         saved = self.app.sources.read()[0]
         self.assertEqual((saved.release_channel, saved.release_tag), ("prerelease", ""))
 

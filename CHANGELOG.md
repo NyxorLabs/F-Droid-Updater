@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0-rc.2 (release candidate)
+
+- SEC-002 / AUD-01: separate APK inspection from source persistence. Show exact inspected APK metadata and SHA-256 certificate/file digests. Require independently obtained expected certificate fingerprints and explicit confirmation.
+- Use bounded, expiring, single-use server-side review tickets; confirmation cannot alter selected APKs, retention, channel or signer pins. Preserve existing source trust and variant order.
+- Extend authenticated/CSRF-protected discovery flow, Russian translations and regression tests. Stable remains blocked by remaining audit findings.
+
 ## 2.1.0-rc.1.2 (release candidate)
 
 - Make administration port startup tests deterministic and diagnostic: one isolated read-only runtime container, bounded child processes using the real entrypoint, per-port results and exact expected errors, including a real occupied socket.

@@ -39,7 +39,7 @@ def filename_rule(asset, info, assets):
     return pattern
 
 
-def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk):
+def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk, *, evidence=None):
     chosen = [asset for asset in assets if asset.id in ids]
     if len(chosen) != len(ids) or not chosen or len(chosen) > 8:
         raise ConfigError("Select up to 8 APKs from the displayed release")
@@ -54,6 +54,10 @@ def inspect_selected(client, assets, ids, work, keep, inspector=inspect_apk):
             if sha256_file(path) != digest:
                 raise VerificationError("APK changed during inspection")
             pattern = filename_rule(asset, info, assets)
+            if evidence is not None:
+                # The review uses metadata from these exact verified bytes,
+                # never a browser-supplied digest or certificate.
+                evidence.append((asset.name, asset.tag, info, digest))
             previous = apps.get(info.package)
             seen = codes.setdefault(info.package, {})
             if info.version_code in seen:

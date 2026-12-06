@@ -83,7 +83,7 @@ ADMIN_SCRIPT = """(() => {
     window.setInterval(refreshStatus, 3000);
   }
   const focusWorkflow = root => {
-    const target = root.querySelector('#release-picker, #release-history, #source-discovery') || root;
+    const target = root.querySelector('#certificate-review, #release-picker, #release-history, #source-discovery') || root;
     target.setAttribute('tabindex', '-1');
     target.focus({preventScroll: true});
     target.scrollIntoView({block: 'start'});
@@ -139,7 +139,8 @@ ADMIN_SCRIPT = """(() => {
       return;
     }
     const finding = form.action.endsWith('/admin/discover');
-    const partial = (finding || picker) && document.getElementById('source-workflow');
+    const confirming = form.action.endsWith('/admin/discover/confirm');
+    const partial = (finding || picker || confirming) && document.getElementById('source-workflow');
     const payload = partial ? new URLSearchParams(new FormData(form)) : null;
     if (partial) event.preventDefault();
     form.dataset.submitting = 'true';
@@ -238,6 +239,7 @@ class Admin:
         self.work = Path(work) if work is not None else self.directory
         self.github = github or GitHub(token=os.environ.get("GITHUB_TOKEN") or None)
         self.discovery = {}
+        self.reviews = {}
         self.discovery_lock = threading.Lock()
         self.worker = None
         self.isolated = False
@@ -440,7 +442,9 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 @media(prefers-reduced-motion:reduce){{.busy::before{{animation:none}}button{{transition:none}}}}
 .note{{opacity:.85}}a{{color:inherit}}
-#release-picker,#release-history,#source-discovery{{scroll-margin-top:12px}}
+#certificate-review,#release-picker,#release-history,#source-discovery{{scroll-margin-top:12px}}
+#certificate-review code{{display:block;overflow-wrap:anywhere;white-space:normal;user-select:all}}
+#certificate-review .trust-review{{border:1px solid var(--border, #777);padding:12px;border-radius:8px;margin:12px 0}}
 </style><body data-select-message="{escape(t("Select at least one APK"), quote=True)}" data-inspect-message="{escape(t("Checking selected APKs…"), quote=True)}" data-find-message="{escape(t("Searching GitHub…"), quote=True)}" data-save-message="{escape(t("Processing…"), quote=True)}" data-wait-message="{escape(t("Please wait for the operation to finish. Do not submit the form again."), quote=True)}" data-discovery-error="{escape(t("Could not load discovery result. Check the source list before retrying."), quote=True)}"><main><header><h1>F-Droid Updater</h1><nav aria-label="Language"><a href="/admin/?lang=ru" lang="ru" aria-current="{str(LANG.get() == "ru").lower()}">Русский</a> · <a href="/admin/?lang=en" lang="en" aria-current="{str(LANG.get() == "en").lower()}">English</a></nav>{"" if self.isolated else f'<a href="/">{t("Public repository")}</a>'}</header>
 <p>{t("Administration")}</p><section><h2>{t("Repository status")}</h2><p>{escape(t(status))}</p>
 {controls}</section>
@@ -505,7 +509,44 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 f'<p>{t("Update channel")}: <strong>{self.channel_label(channel)}</strong></p>'
                 f'<p class="note">{t("Fixed release follows the selected tag. Automatic channels follow new releases; published APKs are never downgraded.")}</p>'
                 f'<label>{t("Versions to retain")}<input name="keep_versions" type="number" min="1" max="100" value="{keep}" required></label>'
-                f'<p>{t("Adding trusts the verified certificate of the first APK (TOFU). Use only GitHub sources you trust.")}</p><button>{t("Add application")}</button></form>'
+                f'<p>{t("Inspect the selected APKs first. No source will be saved until you confirm the certificates.")}</p><button>{t("Check APKs")}</button></form>'
+                f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
+
+    def certificate_review(self, ticket, review, problem=""):
+        _, candidates, evidence, _ = review
+        alert = f'<p class="error" role="alert">{escape(problem)}</p>' if problem else ""
+        sections = []
+        for app in candidates:
+            details = []
+            for name, tag, info, digest in evidence:
+                if info.package != app.id:
+                    continue
+                details.append(
+                    f'<div><strong>{escape(name)}</strong><p>{t("Release tag")}: {escape(tag)} · '
+                    f'{t("APK version")}: {escape(info.version_name)} · versionCode: {info.version_code}</p>'
+                    f'<p>{t("APK SHA-256")}: <code>{escape(digest)}</code></p></div>')
+            sections.append(
+                f'<div class="trust-review"><h3>{escape(app.id)}</h3>'
+                f'<p>{t("GitHub repository")}: {escape(app.repository)} · '
+                f'{t("Update channel")}: {self.channel_label(app.release_channel)} · '
+                f'{t("Versions to retain")}: {app.keep_versions}</p>'
+                + "".join(details) +
+                f'<p>{t("APK signature verified")}</p>'
+                f'<p>{t("Observed Android certificate SHA-256")}: '
+                f'<code>{escape(app.signer_sha256)}</code></p>'
+                f'<label>{t("Expected certificate SHA-256 from a trusted source")} ({escape(app.id)})'
+                '<input type="text" name="fingerprint" required maxlength="95" '
+                'autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>')
+        return (f'<section id="certificate-review"><h2>{t("Confirm APK certificates")}</h2>{alert}'
+                f'<p>{t("A valid APK signature does not establish developer identity. Obtain the expected fingerprint independently; do not simply copy the observed value.")}</p>'
+                '<form action="/admin/discover/confirm" method="post">'
+                f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                f'<input type="hidden" name="ticket" value="{escape(ticket, quote=True)}">'
+                + "".join(sections) +
+                f'<label><input type="checkbox" style="width:auto" name="confirm" value="yes" required> '
+                f'{t("I independently checked every certificate fingerprint and trust these sources.")}</label>'
+                f'<button>{t("Add application")}</button></form>'
+                f'<p>{t("Review expires after 15 minutes. Only the inspected source settings can be saved.")}</p>'
                 f'<p><a href="/admin/">{t("Cancel")}</a></p></section>')
 
     def discover(self, start, path, form):
@@ -513,6 +554,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         if not self.discovery_lock.acquire(blocking=False):
             return self.respond(start, "409 Conflict", "Another inspection is running")
         record = None
+        review = None
         selected = set()
         keep = 3
         channel = "stable"
@@ -549,6 +591,33 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 self.discovery[ticket] = (now, assets, channel)
                 wizard = self.release_picker(ticket, assets, channel=channel)
                 return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
+            if path == "/admin/discover/confirm":
+                ticket = form["ticket"][0]
+                review = self.reviews.get(ticket)
+                if not review or time.monotonic() - review[0] >= 900:
+                    self.reviews.pop(ticket, None)
+                    review = None
+                    raise ConfigError("Certificate review expired; inspect APKs again")
+                _, new, _, update_policy = review
+                fingerprints = form.get("fingerprint", [])
+                if form.get("confirm") != ["yes"] or len(fingerprints) != len(new):
+                    raise ConfigError("Confirm every certificate before saving")
+                for app, value in zip(new, fingerprints):
+                    # Accept the usual colon-delimited or plain SHA-256 form.
+                    value = value.strip()
+                    if not re.fullmatch(r"(?:[0-9a-fA-F]{64}|(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})", value):
+                        raise ConfigError("Expected certificate must be a SHA-256 fingerprint")
+                    if not hmac.compare_digest(value.replace(":", "").lower(), app.signer_sha256):
+                        raise ConfigError("Certificate fingerprint does not match the inspected APK")
+                with self.lock:
+                    if self.identity_exists() and self.worker is None:
+                        return self.respond(start, "409 Conflict", "Managed worker unavailable")
+                    # Re-read persisted sources under the lock. Existing pins
+                    # and variant ordering are enforced by add_discovered.
+                    self.sources.add_discovered(new, update_policy=update_policy)
+                    self.reviews.pop(ticket, None)
+                    self.notify_worker()
+                return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
             record = self.discovery.get(form["ticket"][0])
             if not record or time.monotonic() - record[0] >= 900:
                 raise ConfigError("Release selection expired; search again")
@@ -567,18 +636,28 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             if not re.fullmatch(r"[0-9]{1,3}", raw_keep) or not 1 <= int(raw_keep) <= 100:
                 raise ConfigError("Invalid version retention")
             keep = int(raw_keep)
-            new = inspect_selected(self.github, record[1], selected, self.work, keep)
-            new = [replace(app, release_channel=channel, release_tag=tag) for app in new]
-            with self.lock:
-                if self.identity_exists() and self.worker is None:
-                    return self.respond(start, "409 Conflict", "Managed worker unavailable")
-                self.sources.add_discovered(new, update_policy="release_channel" in form or record[2] == "fixed")
-                self.notify_worker()
+            evidence = []
+            new = inspect_selected(self.github, record[1], selected, self.work, keep, evidence=evidence)
+            new = tuple(replace(app, release_channel=channel, release_tag=tag) for app in new)
+            if (not new or len(evidence) != len(selected)
+                    or {item[2].package for item in evidence} != {app.id for app in new}):
+                raise ConfigError("Incomplete certificate inspection")
+            now = time.monotonic()
+            self.reviews = {k: v for k, v in self.reviews.items() if now - v[0] < 900}
+            if len(self.reviews) >= 8:
+                self.reviews.pop(next(iter(self.reviews)))
+            ticket = secrets.token_urlsafe(24)
+            review = (now, new, tuple(evidence), "release_channel" in form or channel == "fixed")
+            self.reviews[ticket] = review
             self.discovery.pop(form["ticket"][0], None)
-            return self.respond(start, "303 See Other", "", extra=[("Location", "/admin/")])
+            wizard = self.certificate_review(ticket, review)
+            return self.respond(start, "200 OK", self.page(current, apps=apps, wizard=wizard))
         except (ValueError, RepositoryError, TransferError, VerificationError) as exc:
             with self.lock:
                 current, apps = self.read(), self.sources.read()
+            if path == "/admin/discover/confirm" and review:
+                wizard = self.certificate_review(form["ticket"][0], review, error(str(exc)))
+                return self.respond(start, "400 Bad Request", self.page(current, apps=apps, wizard=wizard))
             if path == "/admin/discover/add" and record:
                 problem = error(str(exc))
                 if isinstance(exc, VariantConflict):
@@ -663,7 +742,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/update"):
+        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -714,10 +793,13 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         set(SOURCE_FIELDS) | {"original"} | (set(POLICY_FIELDS) & set(form)) if path == "/admin/sources/save" else
                         {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
+                        {"ticket"} | ({"fingerprint", "confirm"} & set(form)) if path == "/admin/discover/confirm" else
                         set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
-            if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k != "asset"):
+            if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k not in ("asset", "fingerprint")):
                 raise ValueError()
             if path == "/admin/discover" and len({"page", "tag", "release_channel"} & set(form)) > 1:
+                raise ValueError()
+            if "fingerprint" in form and len(form["fingerprint"]) > 8:
                 raise ValueError()
             if "asset" in form and (len(form["asset"]) > 8 or len(set(form["asset"])) != len(form["asset"])):
                 raise ValueError()
@@ -725,7 +807,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             return self.respond(start, "400 Bad Request", "Invalid form")
         if not hmac.compare_digest(form["csrf"][0].encode("utf-8"), self.csrf.encode("ascii")):
             return self.respond(start, "403 Forbidden", "Invalid form token")
-        if path in ("/admin/discover", "/admin/discover/add"):
+        if path in ("/admin/discover", "/admin/discover/add", "/admin/discover/confirm"):
             return self.discover(start, path, form)
         with self.lock:
             try:

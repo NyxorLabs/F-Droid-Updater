@@ -7,7 +7,7 @@
 Self-hosted F-Droid repository for Android APKs published on GitHub. Select applications in a web administration interface, download releases automatically, verify APK signatures, and deliver signed repository indexes to F-Droid. APKs are never modified or re-signed.
 
 **Stable:** [2.0.0](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0) (legacy two-image installation).  
-**Current development:** 2.1.0-rc.1.2, a single-container release candidate for Linux/amd64. Verify the [CI results and release assets](https://github.com/NyxorLabs/F-Droid-Updater/releases) before deploying. The stable latest tag is not changed by prerelease publication.
+**Current development:** 2.1.0-rc.2, a single-container release candidate for Linux/amd64. Verify the [CI results and release assets](https://github.com/NyxorLabs/F-Droid-Updater/releases) before deploying. The stable latest tag is not changed by prerelease publication.
 
 ## Features
 

@@ -200,6 +200,59 @@ class SignedFlow(unittest.TestCase):
             self.assertEqual(inspected[0].id, PACKAGE)
             self.assertEqual(inspected[0].signer_sha256, signer)
             self.assertEqual(inspected[0].keep_versions, 3)
+            # Exercise the actual authenticated discovery/confirmation flow
+            # using a genuinely signed APK, with only transport substituted.
+            import base64
+            import io
+            from urllib.parse import urlencode
+            from updater.admin import Admin
+            config_dir, bootstrap_dir = root / "review-config", root / "review-bootstrap"
+            config_dir.mkdir()
+            bootstrap_dir.mkdir()
+
+            class ReviewClient(LocalTransfer):
+                def list_apks(self, repository):
+                    if repository != app.repository:
+                        raise AssertionError("Unexpected repository")
+                    return [assets[3][0]]
+
+            admin = Admin(config_dir, bootstrap_dir, "admin", "Fixture-Test1!",
+                          github=ReviewClient(originals[3]), work=root)
+            auth = "Basic " + base64.b64encode(b"admin:Fixture-Test1!").decode("ascii")
+
+            def post(route, values):
+                data = urlencode(dict(values, csrf=admin.csrf), doseq=True).encode()
+                status = []
+                def start_response(value, headers):
+                    status.append(value.split()[0])
+                body = b"".join(admin({
+                    "PATH_INFO": route, "REQUEST_METHOD": "POST",
+                    "CONTENT_TYPE": "application/x-www-form-urlencoded",
+                    "CONTENT_LENGTH": str(len(data)), "wsgi.input": io.BytesIO(data),
+                    "HTTP_AUTHORIZATION": auth,
+                }, start_response)).decode()
+                return status[0], body
+
+            self.assertEqual(post("/admin/discover", {"repository": app.repository})[0], "200")
+            ticket, = admin.discovery
+            code, body = post("/admin/discover/add", {
+                "ticket": ticket, "asset": "3", "keep_versions": "3"})
+            self.assertEqual(code, "200")
+            self.assertIn('id="certificate-review"', body)
+            self.assertIn(signer, body)
+            self.assertIn(assets[3][2], body)
+            self.assertIn("versionCode: 3", body)
+            self.assertFalse(admin.sources.path.exists())
+            ticket, = admin.reviews
+            confirmation = {"ticket": ticket, "confirm": "yes"}
+            self.assertEqual(post("/admin/discover/confirm",
+                                  dict(confirmation, fingerprint="0"*64))[0], "400")
+            self.assertFalse(admin.sources.path.exists())
+            self.assertEqual(post("/admin/discover/confirm",
+                                  dict(confirmation, fingerprint=signer))[0], "303")
+            self.assertEqual(admin.sources.read(), tuple(inspected))
+            self.assertEqual(post("/admin/discover/confirm",
+                                  dict(confirmation, fingerprint=signer))[0], "400")
             selected = select_asset(inspected[0], {"draft": False, "prerelease": False,
                 "assets": [{"name": "fixture-1.0.4.apk"}, {"name": "fixture-1.0.4-x86.apk"}]})
             self.assertEqual(selected["name"], "fixture-1.0.4.apk")
