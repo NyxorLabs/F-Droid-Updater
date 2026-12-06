@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.3.1 (release candidate)
+
+- UPDATE-006 / AUD-03: edit, pause, resume, explicitly remove and restore individual managed APK variants. Adding still uses the verified discovery wizard.
+- Preserve permanent slot numbers, published filenames, signer pins and retired versionCode/SHA-256 floors. Existing configurations default to enabled variants. Removal does not free or renumber a slot.
+- Download only enabled variants; keep paused variants' published bytes, exclude removed variants from the next successful signed snapshot, and enforce original publication floors on restoration.
+- Add administration, configuration and real signed APK lifecycle regression coverage. UPDATE-007 remains pending: a failed source still blocks the publication cycle.
+
 ## 2.1.0-rc.3 (release candidate)
 
 - UPDATE-005 / AUD-02: generalize recognized numeric and prerelease version tokens in APK filenames, preserving surrounding literal text and issue identifiers. Unknown or ambiguous conventions retain exact filters with a warning.

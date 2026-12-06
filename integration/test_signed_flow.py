@@ -675,6 +675,37 @@ class SignedFlow(unittest.TestCase):
                 variants((4, new_apk), (4, new_apk))))
             self.assertEqual(managed_pointer.readlink(), saved)
             self.assertEqual(sha256_file(managed_key), key_hash)
+            # Pause slot 2 without looking up its missing asset; retain its bytes.
+            slot2 = managed_pointer / f"{PACKAGE}_3_v2.apk"
+            slot2_hash = sha256_file(slot2)
+            self.assertTrue(managed_cycle(paths, config, [replace(variant_app, paused_variants=(2,))],
+                                          client_for(4, new_apk)))
+            self.assertEqual(sha256_file(slot2), slot2_hash)
+            # Removing the primary slot must not renumber the remaining slot.
+            without_primary = replace(variant_app, removed_variants=(1,))
+            self.assertTrue(managed_cycle(paths, config, [without_primary], client_for(3, originals[3])))
+            self.assertEqual({p.name for p in managed_pointer.glob("*.apk")}, {f"{PACKAGE}_3_v2.apk"})
+            self.assertEqual(sha256_file(slot2), slot2_hash)
+            floor = read_object(paths["bootstrap"] / "initialized/floor.json")
+            self.assertIn(PACKAGE, floor["retired"])
+            self.assertEqual(floor["packages"][PACKAGE][3], 4)
+            self.assertEqual(floor["packages"][PACKAGE + "#2"][3], 3)
+            saved = managed_pointer.readlink()
+            # Restoring slot 1 cannot downgrade its retired publication history.
+            self.assertFalse(managed_cycle(paths, config, [replace(variant_app, paused_variants=(2,))],
+                                           client_for(1, originals[1])))
+            self.assertEqual(managed_pointer.readlink(), saved)
+            self.assertTrue(managed_cycle(paths, config, [variant_app],
+                                          variants((4, new_apk), (3, originals[3]))))
+            self.assertEqual({p.name for p in managed_pointer.glob("*.apk")},
+                             {f"{PACKAGE}_4.apk", f"{PACKAGE}_3_v2.apk"})
+            # Variant removal also works while the parent source is paused.
+            self.assertTrue(managed_cycle(paths, config,
+                [replace(variant_app, enabled=False, removed_variants=(2,))], None))
+            self.assertEqual({p.name for p in managed_pointer.glob("*.apk")}, {f"{PACKAGE}_4.apk"})
+            self.assertTrue(managed_cycle(paths, config, [variant_app],
+                                          variants((4, new_apk), (3, originals[3]))))
+            self.assertEqual(sha256_file(managed_key), key_hash)
             self.assertTrue(managed_cycle(paths, config, [replace(variant_app, removed=True, enabled=False)], None))
             self.assertEqual(list(managed_pointer.glob("*.apk")), [])
             self.assertEqual(read_object(managed_pointer / "index-v2.json")["packages"], {})

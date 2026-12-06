@@ -27,6 +27,17 @@ class App:
     removed: bool = False
     release_channel: str = "stable"
     release_tag: str = ""
+    # Permanent one-based slot numbers; never compact or reuse a slot's
+    # published filename and versionCode history when removing a variant.
+    paused_variants: tuple[int, ...] = ()
+    removed_variants: tuple[int, ...] = ()
+
+    def variant_state(self, slot):
+        if slot + 1 in self.removed_variants:
+            return "removed"
+        if slot + 1 in self.paused_variants:
+            return "paused"
+        return "enabled"
 
     @property
     def patterns(self):
@@ -53,7 +64,7 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
     for index, raw in enumerate(data["apps"], 1):
         if (not isinstance(raw, dict)
                 or not {"id", "repository", "asset_pattern", "keep_versions"} <= set(raw)
-                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns", "removed", "release_channel", "release_tag"}):
+                or set(raw) - {"id", "repository", "asset_pattern", "keep_versions", "signer_sha256", "gpg_fingerprint", "enabled", "extra_patterns", "removed", "release_channel", "release_tag", "paused_variants", "removed_variants"}):
             raise ConfigError(f"App {index}: unexpected or missing fields")
         app = App(**raw)
         if not isinstance(app.id, str) or not re.fullmatch(
@@ -90,7 +101,17 @@ def parse_config(data, *, allow_empty=False) -> tuple[App, ...]:
                 raise ConfigError(f"App {index}: invalid additional APK filter") from exc
         if len(set(app.patterns)) != len(app.patterns):
             raise ConfigError(f"App {index}: duplicate APK filters")
-        app = replace(app, extra_patterns=tuple(app.extra_patterns))
+        for field in ("paused_variants", "removed_variants"):
+            slots = getattr(app, field)
+            if (not isinstance(slots, (list, tuple))
+                    or any(type(slot) is not int or not 1 <= slot <= len(app.patterns) for slot in slots)
+                    or len(set(slots)) != len(slots)):
+                raise ConfigError(f"App {index}: invalid {field}")
+        if set(app.paused_variants) & set(app.removed_variants):
+            raise ConfigError(f"App {index}: conflicting variant states")
+        app = replace(app, extra_patterns=tuple(app.extra_patterns),
+                      paused_variants=tuple(sorted(app.paused_variants)),
+                      removed_variants=tuple(sorted(app.removed_variants)))
         if type(app.removed) is not bool:
             raise ConfigError(f"App {index}: removed must be boolean")
         if type(app.enabled) is not bool:

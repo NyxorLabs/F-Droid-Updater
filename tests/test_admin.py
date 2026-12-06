@@ -281,6 +281,47 @@ class AdminTests(unittest.TestCase):
         self.assertTrue(replacement.identity_exists())
 
 
+    def test_variant_management_preserves_slots_and_source_policy(self):
+        from dataclasses import replace
+        self.assertEqual(self.source_save(asset_pattern=r"primary-.*\.apk")[0], "303")
+        initial, = self.app.sources.read()
+        app = replace(initial, extra_patterns=(r"secondary-.*\.apk", r"third-.*\.apk"))
+        self.app.sources.write([app])
+        def change(slot, action, **fields):
+            return self.request("/admin/sources/variant", "POST", values=dict(
+                {"csrf": self.app.csrf, "id": app.id, "slot": str(slot), "action": action}, **fields))[0]
+        self.assertEqual(change(2, "pause", csrf="wrong"), "403")
+        self.assertEqual(change(9, "pause"), "400")
+        self.assertEqual(change(2, "remove"), "400")
+        self.assertEqual(change(2, "remove", confirm="no"), "400")
+        self.assertEqual(change(2, "save", pattern=app.asset_pattern), "400")
+        self.assertEqual(change(2, "save", pattern="["), "400")
+        self.assertEqual(self.app.sources.read(), (app,))
+        self.assertEqual(change(2, "pause"), "303")
+        self.assertEqual(change(3, "remove", confirm="yes"), "303")
+        self.assertEqual(change(2, "save", pattern=r"secondary-[0-9]+\.apk"), "303")
+        saved, = self.app.sources.read()
+        self.assertEqual(saved.patterns, (app.asset_pattern, r"secondary-[0-9]+\.apk", app.patterns[2]))
+        self.assertEqual(saved.paused_variants, (2,))
+        self.assertEqual(saved.removed_variants, (3,))
+        self.assertEqual(saved.signer_sha256, app.signer_sha256)
+        self.app = Admin(self.config, self.bootstrap, "admin", self.password)
+        self.assertEqual(self.source_save(original=app.id, asset_pattern=app.asset_pattern, keep_versions="5")[0], "303")
+        self.app.sources.add_discovered([replace(initial, asset_pattern=r"fourth-.*\.apk")])
+        saved, = self.app.sources.read()
+        self.assertEqual(saved.patterns[:3], (app.asset_pattern, r"secondary-[0-9]+\.apk", app.patterns[2]))
+        self.assertEqual(saved.paused_variants, (2,))
+        self.assertEqual(saved.removed_variants, (3,))
+        self.assertEqual(saved.keep_versions, 5)
+        self.assertIn('action="/admin/sources/variant"', self.request()[2])
+        self.assertIn("Вариант удалён", self.request(headers={"HTTP_ACCEPT_LANGUAGE": "ru"})[2])
+        self.assertEqual(change(2, "resume"), "303")
+        self.assertEqual(change(3, "restore"), "303")
+        restored, = self.app.sources.read()
+        self.assertEqual(restored.paused_variants, ())
+        self.assertEqual(restored.removed_variants, ())
+        self.assertEqual(restored.patterns, saved.patterns)
+
     def test_append_discovered_variants_without_resetting_primary(self):
         from dataclasses import replace
         from updater.config import ConfigError

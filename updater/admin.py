@@ -301,6 +301,38 @@ class Admin:
                 f'<p class="note">{t("Select which releases to use for automatic updates. APKs are shown from the newest release in the chosen channel. Fixed release opens the history instead.")}</p>'
                 f'<button type="submit">{t("Find APKs")}</button></form></section>')
 
+    def variant_panel(self, app, editable):
+        blocks = [f'<details class="source-filters"><summary>{t("Manage APK variants")}</summary>'
+                  f'<p class="note">{t("Variant numbers and publication history are permanent. Pausing keeps APKs available; removal excludes them from the next successful index.")}</p>']
+        for slot, pattern in enumerate(app.patterns, 1):
+            state = app.variant_state(slot - 1)
+            label = {"enabled": "Updates enabled", "paused": "Updates paused", "removed": "Variant removed"}[state]
+            prefix = ('<form action="/admin/sources/variant" method="post">'
+                      f'<input type="hidden" name="csrf" value="{self.csrf}">'
+                      f'<input type="hidden" name="id" value="{escape(app.id, quote=True)}">'
+                      f'<input type="hidden" name="slot" value="{slot}">')
+            blocks.append(f'<div class="variant-card"><h4>{t("Variant")} {slot}</h4>'
+                          f'<span class="source-state" data-state="{state}">{t(label)}</span>')
+            if editable:
+                blocks.append(prefix + '<input type="hidden" name="action" value="save">'
+                              f'<label>{t("APK filename filter (regular expression)")}'
+                              f'<input name="pattern" value="{escape(pattern, quote=True)}" required maxlength="256"></label>'
+                              f'<button type="submit">{t("Save filter")}</button></form>')
+                action, caption = {"enabled": ("pause", "Pause variant"), "paused": ("resume", "Resume variant"),
+                                   "removed": ("restore", "Restore variant")}[state]
+                blocks.append(prefix + f'<input type="hidden" name="action" value="{action}">'
+                              f'<button class="source-secondary" type="submit">{t(caption)}</button></form>')
+                if state != "removed":
+                    blocks.append(prefix + '<input type="hidden" name="action" value="remove">'
+                                  '<label><input style="width:auto" type="checkbox" name="confirm" value="yes" required> '
+                                  f'{t("Remove only this variant from the next public index.")}</label>'
+                                  f'<button class="source-danger" type="submit">{t("Remove variant")}</button></form>')
+            else:
+                blocks.append(f'<p><code>{escape(pattern)}</code></p>')
+            blocks.append('</div>')
+        blocks.append('</details>')
+        return "".join(blocks)
+
     def source_panel(self, apps, locked):
         def form(app=None):
             data = vars(app) if app else {"keep_versions": 3, "asset_pattern": r".*\.apk$"}
@@ -349,9 +381,7 @@ class Admin:
                 f'<div><dt>{t("Versions per variant")}</dt><dd>{app.keep_versions}</dd></div>'
                 '</dl>'
                 f'<details class="source-settings"><summary>{t("Source settings")}</summary><div class="source-settings-body">')
-            if app.extra_patterns:
-                output.append(f'<details class="source-filters"><summary>{t("Additional APK filters:")}</summary><ul>' + "".join(
-                    f"<li><code>{escape(pattern)}</code></li>" for pattern in app.extra_patterns) + "</ul></details>")
+            output.append(self.variant_panel(app, not app.removed and (not locked or self.worker is not None)))
             if not locked or self.worker is not None:
                 output.append(form(app))
                 action = ("restore" if app.removed else "toggle") if locked else "delete"
@@ -430,6 +460,8 @@ summary,label:has(input[type=checkbox]),input[type=checkbox]{{cursor:pointer}}
 .source-settings-body{{border-top:1px solid #8883;padding-top:4px}}
 .source-filters{{margin-top:12px;font-size:.85rem}}
 .source-filters ul{{padding-inline-start:20px;overflow-wrap:anywhere}}
+.variant-card{{border:1px solid #8885;border-radius:8px;padding:12px;margin:12px 0;overflow-wrap:anywhere}}
+.variant-card h4{{margin:0 0 8px}}
 .source-actions{{margin-top:14px;padding-top:4px;border-top:1px solid #8885}}
 button.source-secondary{{background:transparent;color:inherit;border:1px solid #8888}}
 button.source-secondary:hover:not(:disabled){{background:#8882}}
@@ -756,7 +788,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
         if path == "/health" and method == "GET":
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
-        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
+        if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/sources/variant", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
         if not self.authorized(environ):
             # Bound failed attempts even without Nginx. Use the actual peer,
@@ -809,6 +841,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                         {"repository"} | ({"page", "tag", "release_channel"} & set(form)) if path == "/admin/discover" else
                         {"ticket", "keep_versions"} | ({"asset", "release_channel"} & set(form)) if path == "/admin/discover/add" else
                         {"ticket"} | ({"fingerprint", "confirm", "filter"} & set(form)) if path == "/admin/discover/confirm" else
+                        {"id", "slot", "action"} | ({"pattern", "confirm"} & set(form)) if path == "/admin/sources/variant" else
                         set() if path == "/admin/update" else {"id", "confirm"} if path == "/admin/sources/remove" else {"id"})
             if set(form) != expected | {"csrf"} or any(len(v) != 1 for k, v in form.items() if k not in ("asset", "fingerprint", "filter")):
                 raise ValueError()
@@ -856,6 +889,19 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                     atomic_json(self.path, candidate)
                 elif path == "/admin/sources/save":
                     self.sources.save(form["original"][0], {k: form[k][0] for k in (*SOURCE_FIELDS, *POLICY_FIELDS) if k in form}, locked=locked)
+                elif path == "/admin/sources/variant":
+                    action = form["action"][0]
+                    slot = form["slot"][0]
+                    fields = {"id", "slot", "action", "csrf"}
+                    if action == "save":
+                        fields.add("pattern")
+                    elif action == "remove":
+                        fields.add("confirm")
+                    if set(form) != fields or not re.fullmatch(r"[1-8]", slot):
+                        raise ConfigError("Invalid APK variant action")
+                    self.sources.manage_variant(form["id"][0], int(slot), action,
+                                                pattern=form.get("pattern", [None])[0],
+                                                confirm=form.get("confirm") == ["yes"])
                 elif path == "/admin/sources/toggle":
                     self.sources.toggle(form["id"][0])
                 elif path == "/admin/sources/remove":

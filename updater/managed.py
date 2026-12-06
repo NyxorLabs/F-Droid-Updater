@@ -1,4 +1,5 @@
 """Fresh managed repository: persistent identity, serial updates, atomic publication."""
+from dataclasses import replace
 import os
 from pathlib import Path
 import re
@@ -175,8 +176,9 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
     on_phase("verifying_repository")
     existing = verify_current(current, data, apps, allow_empty=True) if current else {}
     high = variant_floor(existing, apps)
-    removed_keys = {variant_key(app.id, slot) for app in apps if app.removed
-                    for slot in range(len(app.patterns))}
+    removed_keys = {variant_key(app.id, slot) for app in apps
+                    for slot in range(len(app.patterns))
+                    if app.removed or app.variant_state(slot) == "removed"}
     assert_floor(high, {key: record for key, record in floor.items()
                         if key in high or key not in retired | removed_keys})
     floor.update(high)
@@ -199,24 +201,40 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                 expected.pop(app.id, None)
                 on_app(app.id, {"status": "removed"})
                 continue
-            if not app.enabled:
-                on_app(app.id, {"status": "paused"})
-                continue
             try:
-                on_phase("checking_releases")
-                on_app(app.id, {"status": "checking_releases"})
-                assets = (client.latest_variants(app) if len(app.patterns) > 1 else [client.latest(app)])
-                if len(assets) != len(app.patterns) or len({a.id for a in assets}) != len(assets):
-                    raise SelectionError("APK variant selection is incomplete or ambiguous")
+                slots = []
                 results = []
-                for slot, asset in enumerate(assets):
+                for slot in range(len(app.patterns)):
+                    key = variant_key(app.id, slot)
+                    state = app.variant_state(slot)
+                    if state == "removed":
+                        groups[key] = {}
+                        results.append({"slot": slot + 1, "status": "removed"})
+                    elif not app.enabled or state == "paused":
+                        results.append({"slot": slot + 1, "status": "paused"})
+                    else:
+                        slots.append(slot)
+                assets = []
+                if slots:
+                    on_phase("checking_releases")
+                    on_app(app.id, {"status": "checking_releases", "variants": list(results)})
+                    if len(slots) == len(app.patterns):
+                        selection = app
+                    else:
+                        patterns = tuple(app.patterns[slot] for slot in slots)
+                        selection = replace(app, asset_pattern=patterns[0], extra_patterns=patterns[1:],
+                                            paused_variants=(), removed_variants=())
+                    assets = (client.latest_variants(selection) if len(slots) > 1 else [client.latest(selection)])
+                    if len(assets) != len(slots) or len({a.id for a in assets}) != len(assets):
+                        raise SelectionError("APK variant selection is incomplete or ambiguous")
+                for slot, asset in zip(slots, assets):
                     if stop.is_set():
                         raise SchedulerError("Shutdown requested")
                     key = variant_key(app.id, slot)
                     versions = groups.setdefault(key, {})
                     def progress(received, total):
                         on_app(app.id, {"status": "downloading", "variants": list(results),
-                                        "asset": asset.name, "slot": slot + 1, "slots": len(assets),
+                                        "asset": asset.name, "slot": slot + 1, "slots": len(app.patterns),
                                         "received": received, "total": total})
                     on_phase("downloading")
                     # Reuse only bytes in this slot's already authenticated inventory.
@@ -229,7 +247,7 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                         progress(0, asset.size)
                         path, digest, _ = stage(work / "downloads", app, asset, client, progress=progress)
                     on_app(app.id, {"status": "verifying_apk", "asset": asset.name,
-                                    "slot": slot + 1, "slots": len(assets), "variants": list(results)})
+                                    "slot": slot + 1, "slots": len(app.patterns), "variants": list(results)})
                     gpg_status = verify_release(app, asset, path, digest, client, paths["bootstrap"] / "upstream")
                     record, status = select_update(app, versions, asset, path, digest)
                     if record is not None:
@@ -243,12 +261,17 @@ def publish_cycle(paths, config, apps, client, stop=None, on_app=lambda *args: N
                     results.append({"slot": slot + 1, "status": status, "asset": asset.name,
                                     "tag": asset.tag, "gpg": gpg_status})
                 combined = [v for slot in range(len(app.patterns))
-                            for v in groups[variant_key(app.id, slot)].values()]
+                            for v in groups.get(variant_key(app.id, slot), {}).values()]
                 if len({v[3] for v in combined}) != len(combined):
                     raise VerificationError("Selected APK variants have conflicting versionCodes; F-Droid requires distinct codes")
-                expected[app.id] = {v[1]: v for v in combined}
-                on_app(app.id, {"status": "new" if any(r["status"] == "new" for r in results) else "unchanged",
-                                "variants": results})
+                if combined:
+                    expected[app.id] = {v[1]: v for v in combined}
+                else:
+                    expected.pop(app.id, None)
+                status = ("new" if any(r["status"] == "new" for r in results)
+                          else "unchanged" if slots else "paused" if combined or any(
+                              r["status"] == "paused" for r in results) else "removed")
+                on_app(app.id, {"status": status, "variants": sorted(results, key=lambda r: r["slot"])})
             except (SelectionError, TransferError, VerificationError, OSError) as exc:
                 failures = True
                 on_app(app.id, {"status": "failed", "error": "I/O error" if isinstance(exc, OSError) else str(exc)})

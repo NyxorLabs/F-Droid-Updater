@@ -37,6 +37,21 @@ class ConfigTests(unittest.TestCase):
                 with self.assertRaises(ConfigError):
                     load_config(path)
 
+    def test_permanent_variant_states_validate_and_default(self):
+        from updater.config import parse_config
+        raw = dict(yaml.safe_load(self.example.read_text())["apps"][0],
+                   extra_patterns=[r"second\.apk", r"third\.apk"])
+        legacy, = parse_config({"apps": [raw]})
+        self.assertEqual([legacy.variant_state(i) for i in range(3)], ["enabled"]*3)
+        active, = parse_config({"apps": [dict(raw, paused_variants=[2], removed_variants=[3])]})
+        self.assertEqual([active.variant_state(i) for i in range(3)], ["enabled", "paused", "removed"])
+        for bad in ({"paused_variants": [True]}, {"removed_variants": [0]},
+                    {"paused_variants": [4]}, {"removed_variants": [2, 2]},
+                    {"paused_variants": [2], "removed_variants": [2]},
+                    {"removed_variants": "2"}):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                parse_config({"apps": [dict(raw, **bad)]})
+
     def test_duplicate_ids(self):
         raw = yaml.safe_load(self.example.read_text())
         raw["apps"].append(raw["apps"][0])

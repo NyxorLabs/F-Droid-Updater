@@ -101,7 +101,7 @@ class WebTests(unittest.TestCase):
         self.web = WebApp(None, self.paths["public"], self.assets)
         for method in ("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"):
             for path in ("/admin", "/admin/", "/admin/settings", "/admin/update",
-                         "/admin/discover", "/admin/discover/confirm", "/admin/sources/save", "/admin/unknown"):
+                         "/admin/discover", "/admin/discover/confirm", "/admin/sources/variant", "/admin/sources/save", "/admin/unknown"):
                 for auth in (False, True):
                     code, headers, body = self.request(path, method, auth=auth)
                     self.assertEqual(code, "404", (method, path, auth))

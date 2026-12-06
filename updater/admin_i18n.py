@@ -4,6 +4,20 @@ from urllib.parse import parse_qs
 
 LANG = ContextVar("admin_language", default="en")
 RU = {
+    "Manage APK variants": "Управление вариантами APK",
+    "Variant numbers and publication history are permanent. Pausing keeps APKs available; removal excludes them from the next successful index.": "Номера вариантов и история публикаций сохраняются. Пауза оставляет APK доступными; удаление исключает их из следующего успешно опубликованного индекса.",
+    "Variant": "Вариант",
+    "Variant removed": "Вариант удалён",
+    "Save filter": "Сохранить фильтр",
+    "Pause variant": "Приостановить вариант",
+    "Resume variant": "Возобновить вариант",
+    "Restore variant": "Восстановить вариант",
+    "Remove only this variant from the next public index.": "Исключить только этот вариант из следующего публичного индекса.",
+    "Remove variant": "Удалить вариант",
+    "APK variant no longer exists": "Вариант APK больше не существует",
+    "Invalid APK variant action": "Некорректное действие с вариантом APK",
+    "APK variant state changed; reload the source": "Состояние варианта изменилось; обновите страницу",
+    "Confirm removal of this APK variant": "Подтвердите удаление этого варианта APK",
     "Exact filename filter: a future release may use a different name. Review or edit the filter.": "Фильтр точного имени: в следующем релизе имя может измениться. Проверьте или отредактируйте фильтр.",
     "Each filename filter must match only its inspected APK in this release. Future filename changes may require editing the filter.": "Каждый фильтр должен совпадать только со своим проверенным APK в этом релизе. Если имена файлов изменятся, возможно, потребуется изменить фильтр.",
     "Review expires after 15 minutes. Only filters matching the inspected APKs may be changed.": "Проверка действительна 15 минут. Изменять можно только фильтры, соответствующие проверенным APK.",
