@@ -1,10 +1,10 @@
 # Changelog
 
-## 2.1.1 (unpublished stable candidate)
+## 2.1.1-rc.1 (release candidate)
 
 - REPO-URL-001: allow confirmed public URL changes in the managed admin UI, preserving the original signing key, APK inventory and version floor. Republish signed indexes and onboarding files without fetching APKs, retain the previous snapshot on preparation failure, and report the published address.
 - Keep bootstrap signing credentials unchanged; authenticate the current URL using the signed snapshot before any change. Legacy offline migration commands are unchanged.
-- Add admin and real signed integration regression coverage. Stable publication remains separate from verification.
+- Add admin and real signed integration regression coverage. RC.1 is intended for TrueNAS and Android acceptance through GHCR. Stable publication remains separate from verification.
 
 ## 2.1.0 (stable)
 
