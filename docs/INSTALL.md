@@ -1,4 +1,6 @@
-# Installation — 2.1 single-container release candidate
+# Installation — 2.1 single-container architecture
+
+A numeric VERSION in the development branch is not a published release. Use the registry image only after its release is published. For maintainer-only prepublication acceptance of the exact 2.1.0 candidate, see [release procedure](RELEASE.md).
 
 This guide is for a **new managed repository** or upgrades within 2.1. The stable 2.0.0 two-image installation is documented in its [versioned installation guide](https://github.com/NyxorLabs/F-Droid-Updater/blob/v2.0.0/docs/INSTALL.md). Migration of an existing legacy repository into 2.1 managed mode has not been accepted; preserve existing installations and plan any migration separately.
 
@@ -105,3 +107,5 @@ Use the links at the top of the administration page to jump to status, settings 
 ### Filename filter resource budget and source settings
 
 Filename matching uses Python regular expressions with a separate worker per pattern/batch. The worker has a two-second wall-clock timeout, Linux CPU and 128 MiB address-space limits, and accepts at most 1000 names of at most 1024 characters each (the discovery picker still has its existing 100-APK limit). Exceeding a budget rejects matching for that source or discovery operation; a failed managed source retains its previous authenticated inventory while healthy sources can publish. Existing filters remain in their permanent slots; no syntax migration is required. Edit an existing filter only in Manage APK variants. General source settings omit the filter and preserve its current stored value. Older form clients may still submit the primary filter for compatibility. The repository description is one operator-supplied text shared across languages, not a translated interface string.
+
+The standard TrueNAS form may not expose read-only rootfs, cap_drop or no-new-privileges. These are recommended deployment controls, not prerequisites for starting the app. Do not mark the persistent /data mount read-only to compensate. Keep admin on a restricted separate listener when possible, prohibit direct internet access to that listener, and use HTTPS for credentials crossing an untrusted network.

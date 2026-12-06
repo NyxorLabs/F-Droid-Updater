@@ -9,7 +9,7 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | UPDATE-001 | Automatic download, verification and signed publication | CI passed |
 | ADMIN-002 | Live source management, pause/resume and editable repository settings | alpha.8 CI passed |
 | UPDATE-002 | Multiple APK variants per Android package with distinct versionCodes and independent history | alpha.9 CI passed |
-| ADMIN-SEC-001 | Optional isolated administration listener | alpha.10 CI passed |
+| ADMIN-SEC-001 | Optional isolated administration listener | rc.6.1.1 TrueNAS HTTP 7/7 and authorized UI passed; private exposure and password rotation confirmed by maintainer |
 | UPDATE-004 | GitHub release history, pre-release channels and exact tags | alpha.13.3 CI and user acceptance passed |
 | UPDATE-003 | Remove published applications and prune obsolete snapshots | alpha.13.3 user acceptance passed |
 | RELEASE-001 | Automated versioned image publication and corresponding license/source materials | alpha.12.1 CI and publication passed |
@@ -19,9 +19,9 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | ADMIN-004 | In-place APK discovery and result focus | alpha.15 CI and browser acceptance passed |
 | CLIENT-001 | Real F-Droid client connection, refresh, original icons, install/update | alpha.15 client acceptance passed; alpha.16.1 original XML icon confirmed in client |
 | WEB-001B | Confined static Android XML icon rendering | alpha.16.1 CI passed; user acceptance 6/6 including Lagrange in web and F-Droid |
-| SEC-001 | Release security review and dependency scan | rc.5.1 CI gate passed (196 HIGH, 15 CRITICAL, no blocking fixable findings); residual risk acceptance pending |
+| SEC-001 | Release security review and dependency scan | rc.6.1.1 gate passed (196 HIGH, 15 CRITICAL, no blocking fixable findings); maintainer accepted stated residual risks 2026-12-06; exact 2.1.0 scan pending |
 | DOCS-001 | Current single-container installation and bilingual README | rc.1.2 documentation updated; acceptance pending |
-| RELEASE-002 | 2.1.0 stable | all eight initial audit fixes passed CI through rc.5.1; rc.6 publication workflow and independent final acceptance pending; stable blocked |
+| RELEASE-002 | 2.1.0 stable | RC.6 CONDITIONAL GO; targeted RC.6.1.1 CI and TrueNAS listener acceptance passed; numeric candidate authorized for build only; exact image and Android acceptance, registry permissions and explicit publication approval pending |
 | SEC-002 | AUD-01: explicit certificate review before saving discovered sources | rc.2 CI passed; final independent acceptance deferred |
 | UPDATE-005 | AUD-02: prerelease filename filters | rc.3 CI and publication passed; final acceptance deferred |
 | UPDATE-006 | AUD-03: variant lifecycle | rc.3.1 CI and publication passed; final acceptance deferred |
@@ -71,10 +71,10 @@ Keep third-party notices and required source materials in the release workflow. 
 
 | Task | Scope | Status |
 | --- | --- | --- |
-| SEC-005 | F-03 bounded filename filter matching | rc.6.1 unit tests passed; signed integration failed on a test-local duplicate import; rc.6.1.1 full CI pending |
-| UI-002 | F-06 single variant editor | rc.6.1 unit tests passed; rc.6.1.1 full CI pending |
+| SEC-005 | F-03 bounded filename filter matching | rc.6.1.1 full CI and publication passed |
+| UI-002 | F-06 single variant editor | rc.6.1.1 full CI and publication passed |
 | DOCS-002 | F-02 registry writer controls and F-05 common description | rc.6.1 documentation updated; operational confirmation pending |
-| SEC-006 | F-01 residual parser/key boundary | explicit owner decision required; no acceptance assumed |
-| INSTALL-003 | F-04 private admin, exact stable image and Android acceptance | pending |
+| SEC-006 | F-01 residual parser/key boundary | maintainer explicitly accepted stated 2.1.0 residual risks on 2026-12-06; stronger privilege separation planned for 2.2 |
+| INSTALL-003 | F-04 private admin, exact stable image and Android acceptance | RC.6.1.1 private listener verified; maintainer confirmed no internet exposure and password rotation; exact 2.1.0 and physical Android pending |
 
-Stable remains blocked until exact candidate acceptance, residual-risk decision and explicit publication approval.
+The 2.1.0 numeric candidate build is authorized, not publication. Stable release remains blocked until exact candidate acceptance (including review of its scan and physical Android), registry write-control confirmation and explicit publication approval.
