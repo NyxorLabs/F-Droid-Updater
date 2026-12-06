@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.4.1 (release candidate)
+
+- SEC-004 / audit SEC-02: stop APK verification tools from inheriting service credentials, arbitrary PATH, Java/Python options and unrelated environment variables.
+- Use private temporary working directories for APK inspection, disconnected stdin and closed unrelated file descriptors. Share a strict tool environment builder with repository commands and GPG, preserving synthetic NSS identity and explicit-only signing password injection.
+- Add real child-process environment regression tests and timeout cleanup coverage. Document residual same-UID filesystem/network and signing-process risks; this is not a full parser sandbox.
+- Stable remains blocked pending final acceptance and remaining audit work.
+
 ## 2.1.0-rc.4 (release candidate)
 
 - SEC-003 / audit SEC-01: enforce bounded per-transport-peer and global failure limits before credential verification, including concurrent requests.

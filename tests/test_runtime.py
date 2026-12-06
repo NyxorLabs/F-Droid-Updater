@@ -1,10 +1,12 @@
 import os
+import json
+import sys
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from updater.runtime import tool_identity_environment, unique_name
+from updater.runtime import tool_identity_environment, tool_environment, unique_name
 from updater.webapp import default_data_root, persistent_mount
 
 
@@ -20,6 +22,35 @@ class RuntimeTests(unittest.TestCase):
                 "NSS_WRAPPER_PASSWD": "/tmp/p", "NSS_WRAPPER_GROUP": "/tmp/g"})
         with patch.dict(os.environ, {"LD_PRELOAD": "other.so"}, clear=True):
             self.assertEqual(tool_identity_environment(), {})
+
+    def test_tool_environment_is_allowlisted(self):
+        with patch.dict(os.environ, {
+                "LD_PRELOAD": "libnss_wrapper.so",
+                "NSS_WRAPPER_PASSWD": "/tmp/p", "NSS_WRAPPER_GROUP": "/tmp/g",
+                "PATH": "/untrusted", "JAVA_TOOL_OPTIONS": "fixture",
+                "FDROID_ADMIN_PASSWORD": "fixture", "GITHUB_TOKEN": "fixture",
+                "FDROID_TEST_PASSWORD": "fixture", "HOME": "/untrusted",
+                "TMPDIR": "/untrusted", "PYTHONPATH": "/untrusted"}, clear=True):
+            self.assertEqual(tool_environment("/work", temporary="/work/tmp"), {
+                "PATH": "/usr/bin:/bin", "HOME": "/work", "TMPDIR": "/work/tmp",
+                "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+                "LD_PRELOAD": "libnss_wrapper.so",
+                "NSS_WRAPPER_PASSWD": "/tmp/p", "NSS_WRAPPER_GROUP": "/tmp/g"})
+
+    def test_repository_command_only_passes_explicit_password(self):
+        from updater.repository import command
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {
+                "GITHUB_TOKEN": "fixture", "FDROID_ADMIN_PASSWORD": "fixture",
+                "FDROID_TEST_PASSWORD": "inherited", "UNRELATED_SECRET": "fixture"}):
+            args = [sys.executable, "-I", "-c", "import os,json; print(json.dumps(dict(os.environ)))"]
+            plain = json.loads(command(args, work))
+            signing = json.loads(command(args, work, password="explicit-fixture"))
+            for env in (plain, signing):
+                self.assertNotIn("GITHUB_TOKEN", env)
+                self.assertNotIn("FDROID_ADMIN_PASSWORD", env)
+                self.assertNotIn("UNRELATED_SECRET", env)
+            self.assertNotIn("FDROID_TEST_PASSWORD", plain)
+            self.assertEqual(signing["FDROID_TEST_PASSWORD"], "explicit-fixture")
 
     def test_private_fallback_only_for_pristine_unmounted_data(self):
         with tempfile.TemporaryDirectory() as root:

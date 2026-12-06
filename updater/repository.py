@@ -18,7 +18,7 @@ import yaml
 
 from .apk import atomic_json, inspect_apk, validate_policy, VerificationError
 from .staging import sha256_file
-from .runtime import tool_identity_environment
+from .runtime import tool_environment
 
 MARKER = "test-only.json"
 ALIAS = "fdroid-test"
@@ -31,13 +31,12 @@ class RepositoryError(RuntimeError):
 
 def command(args, cwd, password=None, binary=False):
     # Do not expose GitHub credentials or private keys in process arguments/logs.
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-           "HOME": str(cwd), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
-           **tool_identity_environment()}
+    env = tool_environment(cwd)
     if password is not None:
         env["FDROID_TEST_PASSWORD"] = password
     try:
         result = subprocess.run(args, cwd=cwd, env=env, capture_output=True,
+                                stdin=subprocess.DEVNULL, close_fds=True,
                                 timeout=600, check=False)
     except (OSError, subprocess.TimeoutExpired):
         raise RepositoryError(f"{args[0]} unavailable or timed out") from None

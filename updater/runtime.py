@@ -64,6 +64,19 @@ def tool_identity_environment():
     return {key: os.environ[key] for key in NSS_KEYS}
 
 
+def tool_environment(home, *, temporary=None):
+    """Build an allowlisted environment; never copy service credentials.
+
+    Tools in the supported Debian container are installed in system paths.
+    Preserve the synthetic NSS identity required by arbitrary non-root UIDs.
+    HOME and TMPDIR are selected by the caller, not the inherited environment.
+    """
+    return {"PATH": "/usr/bin:/bin", "HOME": str(home),
+            "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+            "TMPDIR": str(temporary if temporary is not None else "/tmp"),
+            **tool_identity_environment()}
+
+
 def main():
     try:
         os.umask(0o077)

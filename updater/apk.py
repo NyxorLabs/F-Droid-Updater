@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from .staging import sha256_file
+from .runtime import tool_environment
 
 
 class VerificationError(RuntimeError):
@@ -25,8 +26,13 @@ class ApkInfo:
 
 def run_tool(args):
     try:
-        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, errors="replace", timeout=120, check=False)
+        # The APK path is absolute. Do not start a parser in the service's
+        # working directory or expose its secrets through inherited env/fds.
+        with tempfile.TemporaryDirectory(prefix="fdroid-apk-tool-", dir="/tmp") as work:
+            result = subprocess.run(args, cwd=work, env=tool_environment(work, temporary=work),
+                                    stdin=subprocess.DEVNULL, close_fds=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, errors="replace", timeout=120, check=False)
     except (OSError, subprocess.TimeoutExpired):
         raise VerificationError(f"{args[0]} unavailable or timed out") from None
     if result.returncode:

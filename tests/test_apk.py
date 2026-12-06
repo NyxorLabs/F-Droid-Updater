@@ -1,11 +1,14 @@
 from dataclasses import replace
 import hashlib
 import json
+import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from updater.apk import ApkInfo, VerificationError, inspect_apk, validate_policy, verify_staged
+from updater.apk import ApkInfo, VerificationError, inspect_apk, validate_policy, verify_staged, run_tool
 from updater.config import load_config
 from updater.github import Asset
 
@@ -24,6 +27,43 @@ def runner(args):
 
 
 class ApkTests(unittest.TestCase):
+    def test_parser_process_has_no_inherited_service_secrets(self):
+        # A real child process, not merely an assertion on mock kwargs.
+        sentinel = {"FDROID_ADMIN_PASSWORD": "fake-admin-secret",
+                    "GITHUB_TOKEN": "fake-github-secret",
+                    "FDROID_TEST_PASSWORD": "fake-signing-secret",
+                    "OTHER_PRIVATE_SETTING": "fake-unrelated-secret",
+                    "JAVA_TOOL_OPTIONS": "fake-java-options",
+                    "PYTHONPATH": "/not/trusted",
+                    "HOME": "/not/private", "TMPDIR": "/not/private"}
+        with patch.dict(os.environ, sentinel):
+            result = json.loads(run_tool([sys.executable, "-I", "-c",
+                "import json,os,sys; print(json.dumps({'env':dict(os.environ),"
+                "'cwd':os.getcwd(),'stdin':sys.stdin.read()}))"]))
+        for key in sentinel.keys() - {"HOME", "TMPDIR"}:
+            self.assertNotIn(key, result["env"])
+        self.assertEqual(result["env"]["PATH"], "/usr/bin:/bin")
+        self.assertEqual(result["env"]["HOME"], result["cwd"])
+        self.assertEqual(result["env"]["TMPDIR"], result["cwd"])
+        self.assertTrue(result["cwd"].startswith("/tmp/fdroid-apk-tool-"))
+        self.assertFalse(Path(result["cwd"]).exists())
+        self.assertEqual(result["stdin"], "")
+
+    def test_parser_timeout_cleans_private_working_directory(self):
+        import subprocess
+        directories = []
+        def timeout(args, **kwargs):
+            directories.append(Path(kwargs["cwd"]))
+            self.assertTrue(directories[-1].is_dir())
+            self.assertTrue(kwargs["close_fds"])
+            self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+            raise subprocess.TimeoutExpired(args, 120)
+        with patch("updater.apk.subprocess.run", side_effect=timeout):
+            with self.assertRaisesRegex(VerificationError, "timed out"):
+                run_tool(["aapt"])
+        self.assertEqual(len(directories), 1)
+        self.assertFalse(directories[0].exists())
+
     def test_metadata(self):
         self.assertEqual(inspect_apk("sample.apk", runner), INFO)
 
