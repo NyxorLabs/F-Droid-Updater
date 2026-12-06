@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.4 (release candidate)
+
+- SEC-003 / audit SEC-01: enforce bounded per-transport-peer and global failure limits before credential verification, including concurrent requests.
+- Return HTTP 429 with bounded Retry-After without extending the failure window. Missing authentication challenges do not consume the guess budget; successful requests do not reset it. Do not trust forwarded client addresses.
+- Document temporary shared-proxy lockout risk and private admin access recommendation. Add regression tests that count verifier calls, exercise concurrency, forged forwarding headers and expiration.
+- SEC-004 remains pending; stable is not promoted.
+
 ## 2.1.0-rc.3.2 (release candidate)
 
 - UPDATE-007 / AUD-02: isolate each managed package's candidate variants. Preserve the full authenticated previous package inventory on selection, transfer or APK verification failure while allowing other verified sources to publish.

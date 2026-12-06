@@ -10,6 +10,7 @@ import hashlib
 import hmac
 from html import escape
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -168,6 +169,10 @@ ADMIN_SCRIPT = """(() => {
 SCRIPT_HASH = base64.b64encode(hashlib.sha256(ADMIN_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 
 MAX_BODY = 16384
+AUTH_WINDOW = 60
+AUTH_PEER_FAILURES = 20
+AUTH_GLOBAL_FAILURES = 200
+AUTH_MAX_PEERS = 1024
 FIELDS = ("url", "name", "description", "interval")
 DEFAULTS = {"url": "", "name": "F-Droid", "description": DEFAULT_DESCRIPTION, "interval": 21600}
 
@@ -248,6 +253,7 @@ class Admin:
         self.lock = threading.Lock()
         self.auth_lock = threading.Lock()
         self.failed_auth = {}
+        self.global_failed_auth = None
         # Do not silently overwrite malformed settings when opening the UI.
         self.read()
         self.sources.read()
@@ -270,6 +276,46 @@ class Admin:
         except (ValueError, binascii.Error):
             return False
         return hmac.compare_digest(hashlib.sha256(raw).digest(), self.expected)
+
+    def authenticate(self, environ):
+        """Return (authenticated, retry_after). Gate before credential verification.
+
+        Only the server-provided transport peer is trusted. The lock covers
+        both the budget check and the short credential verification so
+        parallel requests cannot race past the failure limit.
+        """
+        if not environ.get("HTTP_AUTHORIZATION"):
+            # A browser's initial Basic challenge is not a password guess.
+            return False, None
+        peer = environ.get("REMOTE_ADDR", "")[:128]
+        with self.auth_lock:
+            now = time.monotonic()
+            self.failed_auth = {
+                k: v for k, v in self.failed_auth.items() if now - v[0] < AUTH_WINDOW
+            }
+            global_window = self.global_failed_auth
+            if global_window is None or now - global_window[0] >= AUTH_WINDOW:
+                global_window = (now, 0)
+                self.global_failed_auth = global_window
+            since, failures = self.failed_auth.get(peer, (now, 0))
+            waits = []
+            if global_window[1] >= AUTH_GLOBAL_FAILURES:
+                waits.append(global_window[0] + AUTH_WINDOW - now)
+            if failures >= AUTH_PEER_FAILURES:
+                waits.append(since + AUTH_WINDOW - now)
+            if peer not in self.failed_auth and len(self.failed_auth) >= AUTH_MAX_PEERS:
+                waits.append(min(v[0] for v in self.failed_auth.values()) + AUTH_WINDOW - now)
+            if waits:
+                # A rejected request must not run the verifier, allocate a
+                # peer entry, or extend any existing failure window.
+                return False, max(1, math.ceil(max(waits)))
+            if self.authorized(environ):
+                # Successful polling must not replenish the budget for other
+                # clients sharing this proxy's transport peer.
+                return True, None
+            self.failed_auth[peer] = (since, failures + 1)
+            self.global_failed_auth = (global_window[0], global_window[1] + 1)
+            return False, None
 
     def respond(self, start, status, body, content_type="text/html; charset=utf-8", extra=()):
         payload = t(body).encode("utf-8")
@@ -792,21 +838,11 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
             return self.respond(start, "200 OK", "ok\n", "text/plain; charset=utf-8")
         if path not in ("/admin/", "/admin/status", "/admin/settings", "/admin/sources/save", "/admin/sources/delete", "/admin/sources/toggle", "/admin/sources/remove", "/admin/sources/restore", "/admin/sources/variant", "/admin/discover", "/admin/discover/add", "/admin/discover/confirm", "/admin/update"):
             return self.respond(start, "404 Not Found", "Not found", "text/plain; charset=utf-8")
-        if not self.authorized(environ):
-            # Bound failed attempts even without Nginx. Use the actual peer,
-            # never an arbitrary client-supplied forwarding header.
-            peer = environ.get("REMOTE_ADDR", "")[:128]
-            now = time.monotonic()
-            with self.auth_lock:
-                self.failed_auth = {k: v for k, v in self.failed_auth.items() if now - v[0] < 60}
-                if peer not in self.failed_auth and len(self.failed_auth) >= 1024:
-                    return self.respond(start, "429 Too Many Requests", "Try again later",
-                                        extra=[("Retry-After", "60")])
-                since, count = self.failed_auth.get(peer, (now, 0))
-                self.failed_auth[peer] = (since, min(count + 1, 21))
-                if count >= 20:
-                    return self.respond(start, "429 Too Many Requests", "Try again later",
-                                        extra=[("Retry-After", "60")])
+        authenticated, retry_after = self.authenticate(environ)
+        if retry_after is not None:
+            return self.respond(start, "429 Too Many Requests", "Try again later",
+                                "text/plain; charset=utf-8", [("Retry-After", str(retry_after))])
+        if not authenticated:
             return self.respond(start, "401 Unauthorized", "Authentication required",
                                 "text/plain; charset=utf-8",
                                 [("WWW-Authenticate", 'Basic realm="F-Droid Updater", charset="UTF-8"')])

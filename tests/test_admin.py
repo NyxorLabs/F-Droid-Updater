@@ -57,6 +57,69 @@ class AdminTests(unittest.TestCase):
         self.assertFalse((self.bootstrap / "initialized").exists())
         self.assertFalse(self.app.path.exists())
 
+    def test_authentication_gate_runs_before_verifier_and_expires(self):
+        peer = {"REMOTE_ADDR": "192.0.2.10"}
+        with patch("updater.admin.time.monotonic", return_value=100) as clock, \
+                patch.object(self.app, "authorized", wraps=self.app.authorized) as verify:
+            for _ in range(25):
+                self.assertEqual(self.request(auth=False, headers=peer)[0], "401")
+            verify.assert_not_called()
+            for _ in range(19):
+                self.assertEqual(self.request(auth="Basic Zm9vOmJhcg==", headers=peer)[0], "401")
+            self.assertEqual(self.request(headers=peer)[0], "200")
+            self.assertEqual(self.request(auth="Basic Zm9vOmJhcg==", headers=peer)[0], "401")
+            self.assertEqual(verify.call_count, 21)
+            for i in range(10):
+                spoof = dict(peer, HTTP_X_FORWARDED_FOR=f"198.51.100.{i}",
+                             HTTP_X_REAL_IP=f"198.51.100.{i}", HTTP_FORWARDED=f"for=198.51.100.{i}")
+                code, headers, _ = self.request(auth="Basic Zm9vOmJhcg==", headers=spoof)
+                self.assertEqual((code, headers["Retry-After"]), ("429", "60"))
+                self.assertNotIn("WWW-Authenticate", headers)
+            self.assertEqual(self.request(headers=peer)[0], "429")
+            self.assertEqual(verify.call_count, 21)
+            self.assertEqual(self.request("/health", auth=False, headers=peer)[0], "200")
+            self.assertEqual(self.request(headers={"REMOTE_ADDR": "192.0.2.11"})[0], "200")
+            self.assertEqual(verify.call_count, 22)
+            clock.return_value = 159.5
+            code, headers, _ = self.request(headers=peer)
+            self.assertEqual((code, headers["Retry-After"]), ("429", "1"))
+            self.assertEqual(verify.call_count, 22)
+            clock.return_value = 160
+            self.assertEqual(self.request(headers=peer)[0], "200")
+            self.assertEqual(verify.call_count, 23)
+            self.assertNotIn(peer["REMOTE_ADDR"], self.app.failed_auth)
+
+    def test_authentication_global_limit_bounds_distributed_guesses(self):
+        with patch("updater.admin.time.monotonic", return_value=100) as clock, \
+                patch.object(self.app, "authorized", wraps=self.app.authorized) as verify:
+            for i in range(200):
+                self.assertEqual(self.request(auth="Basic Zm9vOmJhcg==",
+                                 headers={"REMOTE_ADDR": f"192.0.2.{i+1}"})[0], "401")
+            self.assertEqual(verify.call_count, 200)
+            for i in range(10):
+                self.assertEqual(self.request(headers={"REMOTE_ADDR": f"198.51.100.{i+1}"})[0], "429")
+            self.assertEqual(verify.call_count, 200)
+            self.assertEqual(len(self.app.failed_auth), 200)
+            clock.return_value = 160
+            self.assertEqual(self.request(headers={"REMOTE_ADDR": "198.51.100.1"})[0], "200")
+            self.assertEqual(verify.call_count, 201)
+            self.assertEqual(self.app.failed_auth, {})
+
+    def test_concurrent_authentication_cannot_exceed_peer_budget(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier = Barrier(8)
+        def attempt(_):
+            barrier.wait(timeout=10)
+            return self.request(auth="Basic Zm9vOmJhcg==", headers={"REMOTE_ADDR": "192.0.2.10"})[0]
+        with patch("updater.admin.time.monotonic", return_value=100), \
+                patch.object(self.app, "authorized", wraps=self.app.authorized) as verify:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(attempt, range(40)))
+            self.assertEqual(results.count("401"), 20)
+            self.assertEqual(results.count("429"), 20)
+            self.assertEqual(verify.call_count, 20)
+
     def test_save_and_restart(self):
         self.assertEqual(self.save()[0], "303")
         self.assertEqual(self.app.path.stat().st_mode & 0o777, 0o600)
