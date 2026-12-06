@@ -1,48 +1,126 @@
-# F-Droid Updater
+<div align="center">
+  <img src="web/favicon.svg" alt="F-Droid Updater" width="100">
+  <h1>F-Droid Updater</h1>
+  <h3>Свой репозиторий. Свои приложения. Автоматические обновления.</h3>
+  <a href="https://github.com/NyxorLabs/F-Droid-Updater/releases"><img alt="Stable release" src="https://img.shields.io/github/v/release/NyxorLabs/F-Droid-Updater"></a>
+  <a href="https://github.com/NyxorLabs/F-Droid-Updater/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/NyxorLabs/F-Droid-Updater/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/NyxorLabs/F-Droid-Updater/pkgs/container/f-droid-updater"><img alt="Docker GHCR" src="https://img.shields.io/badge/Docker-GHCR-2496ed?logo=docker&logoColor=white"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-blue"></a>
+  <p><b>Русский</b> · <a href="README.en.md">English</a></p>
+  <p><a href="#возможности">Возможности</a> · <a href="#установка">Установка</a> · <a href="#первый-запуск">Первый запуск</a> · <a href="#переменные-окружения">Переменные окружения</a> · <a href="#документация">Документация</a></p>
+</div>
 
-[![CI](https://github.com/NyxorLabs/F-Droid-Updater/actions/workflows/ci.yml/badge.svg)](https://github.com/NyxorLabs/F-Droid-Updater/actions/workflows/ci.yml)
+## Что такое F-Droid Updater?
 
-[Русский](README.ru.md) · [Installation](docs/INSTALL.md) · [Security](docs/SECURITY-REVIEW.md) · [Changelog](CHANGELOG.md)
+**F-Droid Updater** — приложение для домашнего сервера или NAS, которое автоматически собирает Android-приложения из релизов GitHub в собственный репозиторий F-Droid. Управляйте источниками через браузер, а приложения устанавливайте и обновляйте через привычный клиент F-Droid.
 
-Self-hosted F-Droid repository for Android APKs published on GitHub. Select applications in a web administration interface, download releases automatically, verify APK signatures, and deliver signed repository indexes to F-Droid. APKs are never modified or re-signed.
+Это не магазин приложений и не сборочный сервер: оригинальные APK загружаются без изменений и не переподписываются. Индексы вашего репозитория подписываются собственным ключом, который хранится на вашем сервере.
 
-**Stable:** [2.0.0](https://github.com/NyxorLabs/F-Droid-Updater/releases/tag/v2.0.0) (legacy two-image installation).  
-**Current development:** 2.1.0 (unpublished stable candidate for Linux/amd64, single-container architecture). The numeric VERSION is not evidence of publication. Until a separately approved release is published, use the [published release versions](https://github.com/NyxorLabs/F-Droid-Updater/releases). The existing stable release and latest aliases remain unchanged.
+## Возможности
 
-## Features
+| | |
+| --- | --- |
+| 🔎 **Источники** | Поиск APK по ссылке на GitHub-репозиторий, выбор файлов и проверка перед добавлением. |
+| 🔄 **Автообновления** | Стабильные релизы, все релизы, только предварительные релизы или конкретный тег. |
+| 📦 **Варианты APK** | Отдельный выбор архитектур и вариантов, хранение нескольких версий, пауза и удаление. |
+| 🛡️ **Проверка APK** | Проверка сертификатов разработчиков, SHA-256, пакетов, версий и при необходимости GPG-подписей. |
+| 📱 **Публичный каталог** | Список приложений, версии, архитектуры, локальные иконки и QR-код подключения к F-Droid. |
+| 🌐 **Управление** | Русский и английский веб-интерфейс, статус обновлений и настройки источников. |
+| 🗄️ **Хранилище** | Один контейнер, постоянные данные, необязательный отдельный каталог APK. |
+| 🔐 **Администрирование** | HTTP Basic, проверка CSRF, ограничение попыток входа и необязательный отдельный порт. |
 
-- Russian/English web administration, source discovery, variant selection, pause/resume and removal.
-- Stable, all releases, pre-release-only or fixed release tag; independent retention of APK variants.
-- Original Android signer pinning, package/version checks, SHA-256 verification, optional or policy-required detached GPG verification, and rollback protection.
-- Signed F-Droid indexes, atomic snapshot publication and guarded retention.
-- Compact public catalog, version/ABI selection, local APK-derived icons, and enlargeable onboarding QR code.
-- One non-root container; persistent storage, optional separate APK dataset and optional private administration port.
+## Установка
 
-## Install 2.1 (new repository)
+Руководство ниже предназначено для архитектуры **2.1**: один контейнер Linux/amd64, Docker Compose v2 или TrueNAS SCALE. Используйте версионный образ только после появления соответствующего релиза на [странице Releases](https://github.com/NyxorLabs/F-Droid-Updater/releases). Для старой версии 2.0.0 действуют [отдельные инструкции](https://github.com/NyxorLabs/F-Droid-Updater/blob/v2.0.0/docs/INSTALL.md).
 
-Use the [installation guide](docs/INSTALL.md) for a new Docker Compose or TrueNAS Custom App deployment. No separate setup service is required. Download the matching release's compose.truenas.yml, set a unique administrator password, keep /data persistent and configure HTTPS via a trusted reverse proxy. Start the container, open /admin/, enter the public HTTPS address, choose a GitHub repository and update channel, inspect APK choices and confirm trusted signing identity. The repository initializes when the worker processes configured sources.
+### Docker Compose
 
-The default internal port is 8080; the example maps it to host localhost:18091. The optional isolated admin listener is configured with FDROID_ADMIN_PORT. For a populated repository, back up all persistent mounts before replacing the container.
-
-The 2.0.0 installation and migration instructions remain available at the [v2.0.0 tag](https://github.com/NyxorLabs/F-Droid-Updater/tree/v2.0.0/docs). Importing an old production repository into 2.1 managed mode is **not part of the current release acceptance**; do not point a fresh installation at legacy storage.
-
-## Security and limitations
-
-Run as a nonzero UID/GID with writable persistent mounts, dropped capabilities, read-only root filesystem and writable /tmp. Use HTTPS for administration and restrict it to a trusted network. First-use trust does not prove a developer's identity: independently verify the certificate. Back up the entire persistent data and any separate APK mount, including the original signing key and publication floor. The browser does not verify signed indexes; F-Droid does. A full rollback of all storage to a consistent older backup cannot independently prove freshness.
-
-The static XML icon fallback supports a bounded subset of Android drawables, not arbitrary Android resources or exact device-specific rendering. Unsupported icons use the catalog placeholder. Its subprocess confinement does not isolate all other APK parsers. CI blocks fixable HIGH/CRITICAL dependency findings; unfixed findings remain a risk. See the [security review](docs/SECURITY-REVIEW.md).
-
-## Development
+Создайте отдельный каталог для новой установки:
 
 ```bash
-docker build --target test .
-docker build --target integration -t fdroid-updater-integration .
-docker run --rm --network none --read-only --cap-drop ALL \
-  --security-opt no-new-privileges:true --tmpfs /tmp:mode=1777,size=512m \
-  fdroid-updater-integration python3 -m unittest discover -s integration -v
-node --test tests-web/*.test.js
+mkdir fdroid-updater
+cd fdroid-updater
+curl -fL https://raw.githubusercontent.com/NyxorLabs/F-Droid-Updater/v2.1.0/compose.yaml -o compose.yaml
 ```
 
-## License
+Укажите уникальный пароль в `FDROID_ADMIN_PASSWORD` файла Compose. Для доступа через HTTPS настройте доверенный reverse proxy; по умолчанию порт доступен только на сервере.
 
-Project-owned code is [GPL-3.0-only](LICENSE). Third-party components retain their licenses, including fdroidserver (AGPL-3.0-or-later), whose Python modules the index-generation adapter uses. The [release archives](https://github.com/NyxorLabs/F-Droid-Updater/releases) provide version-specific source materials and notices. See [third-party notices](THIRD_PARTY_NOTICES.md) and [distribution requirements](docs/LICENSING.md). The project does not grant rights to redistribute third-party APKs. This is an independent project, not an official F-Droid service.
+```bash
+docker compose config --quiet
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+Откройте **http://localhost:18091/admin/** на сервере. Публичная страница находится по адресу **http://localhost:18091/**. Данные хранятся в постоянном Docker-томе.
+
+[Основной Compose](compose.yaml) · [Пример отдельного административного порта](deploy/examples/isolated-admin.yaml).
+
+### TrueNAS SCALE
+
+В **Apps → Discover Apps → Custom App** создайте приложение `fdroid-updater` через стандартную форму, без Install via YAML. Предварительно создайте отдельный POSIX-датасет и предоставьте выбранному UID/GID права записи.
+
+| Параметр | Значение |
+| --- | --- |
+| Image Repository | `ghcr.io/nyxorlabs/f-droid-updater` |
+| Tag | `2.1.0` (после публикации) |
+| Custom User | UID 568, GID 568 или другая непривилегированная учётная запись |
+| Public port | 18091 → 8080/TCP |
+| Host Path | `/mnt/POOL/F-Droid-Updater/data` → `/data` |
+| Environment | `FDROID_ADMIN_PASSWORD` — уникальный пароль |
+
+При необходимости подключите отдельный датасет к `/data/repository`. Для изолированного администрирования добавьте `FDROID_ADMIN_PORT=8081` и порт 18092 → 8081/TCP, доступный только из доверенной сети. Не открывайте административный порт в Интернет. Приложение не требует root, привилегированного режима или доступа к Docker socket.
+
+После запуска откройте `http://IP-TRUENAS:18091/admin/` (или порт 18092 в изолированном режиме). TrueNAS Community Apps — планируемый способ установки, не текущий официальный каталог.
+
+### Обновление
+
+Остановите приложение и сделайте согласованную резервную копию всех постоянных хранилищ. Сохраните UID/GID, пути, ключ подписи и настройки. Замените тег на опубликованную версию, запустите приложение и проверьте репозиторий в F-Droid. Не удаляйте тома. Миграция старой двухконтейнерной установки в управляемую архитектуру 2.1 не входит в подтверждённый сценарий обновления.
+
+## Первый запуск
+
+1. Войдите в административный интерфейс с настроенным паролем.
+2. Укажите публичный HTTPS-адрес, название, описание и интервал обновлений.
+3. Добавьте ссылку на GitHub-репозиторий, выберите канал обновлений и нужные APK.
+4. Проверьте APK и независимо подтвердите отпечатки сертификатов разработчиков. Сохраните источники и запустите обновление.
+5. Откройте публичную страницу и подключите репозиторий в F-Droid по ссылке или QR-коду. Сверьте отпечаток ключа репозитория.
+
+Обычно адрес репозитория имеет вид `https://fdroid.example.org/fdroid/repo`. Ключ и публичный URL фиксируются после инициализации.
+
+## Переменные окружения
+
+Указываются в `environment:` Docker Compose или в разделе Environment Variables TrueNAS Custom App.
+
+| Переменная | По умолчанию | Описание |
+| --- | --- | --- |
+| `FDROID_ADMIN_USER` | `admin` | Имя администратора. |
+| `FDROID_ADMIN_PASSWORD` | обязательно | Уникальный пароль, 6–128 печатных символов: заглавная и строчная ASCII-буквы, цифра и один из `!@#$%^&*-_`. Рекомендуется длинный случайный пароль. |
+| `FDROID_ADMIN_PORT` | пусто | Админка на общем порту 8080 или отдельный порт 1024–65535, кроме 8080. |
+| `GITHUB_TOKEN` | пусто | Необязательный токен GitHub API для увеличения лимита запросов. |
+| `FDROID_DATA_DIR` | `/data` | Постоянное хранилище. При обычной установке не менять. |
+| `FDROID_REPOSITORY_DIR` | `/data/repository` | Каталог репозитория; может быть отдельным постоянным монтированием. |
+
+Название, описание, адрес репозитория, интервал (300–604800 секунд, по умолчанию 21600) и источники настраиваются в веб-интерфейсе. Не публикуйте пароли и токены.
+
+## Безопасность
+
+Используйте HTTPS, ограничьте административный доступ доверенной сетью/VPN, запускайте контейнер без root. Для Docker рекомендуется read-only rootfs, writable /tmp, cap_drop ALL и no-new-privileges. Не удаляйте ключ подписи при обновлении. F-Droid проверяет подписанные индексы, публичная веб-страница — нет.
+
+Проверка сертификата при первом добавлении требует независимого доверенного источника. CI блокирует HIGH/CRITICAL уязвимости зависимостей с доступным исправлением; неисправленные находки остаются риском. Изоляция среды запуска инструментов не является полной изоляцией всех APK-парсеров. Подробности — в [отчёте безопасности](docs/SECURITY-REVIEW.md).
+
+## Документация
+
+| Руководство | Содержание |
+| --- | --- |
+| [Установка и настройка](docs/INSTALL.md) | Docker, TrueNAS, параметры и первый запуск |
+| [Резервное копирование и обновление](docs/INSTALL.md#5-backup-upgrade-and-recovery) | Ключ подписи, хранилище и восстановление |
+| [Безопасность](docs/SECURITY-REVIEW.md) | Модель доверия и ограничения |
+| [История версий](CHANGELOG.md) | Изменения по версиям |
+| [Процедура релиза](docs/RELEASE.md) | Сборка и публикация проверенного образа |
+| [Планы](docs/ROADMAP.md) | Дальнейшее развитие |
+
+## Авторы и лицензия
+
+F-Droid Updater развивается **NyxorLabs**. Код проекта — [GPL-3.0-only](LICENSE). Сторонние компоненты сохраняют свои лицензии, включая fdroidserver (AGPL-3.0-or-later). Исходные материалы конкретной версии доступны в [Releases](https://github.com/NyxorLabs/F-Droid-Updater/releases). См. [уведомления о сторонних компонентах](THIRD_PARTY_NOTICES.md) и [условия распространения](docs/LICENSING.md).
+
+Независимый проект, не связанный с официальным сервисом F-Droid. Распространяйте только APK, на которые у вас есть необходимые права.

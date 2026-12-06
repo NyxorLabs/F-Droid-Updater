@@ -1,9 +1,0 @@
-# Use with compose.migration.yml and compose.migration.scheduler.yml.
-# Same named volumes/project; never launch a second writer.
-# Explicitly select a private LAN bind address reachable from the reverse proxy.
-services:
-  updater:
-    command: ["--interval", "${UPDATE_INTERVAL_SECONDS:-21600}", "migration-serve"]
-  web:
-    ports: !override
-      - "${FDROID_BIND_ADDRESS:?set private bind address}:${FDROID_PORT:-18090}:8080"

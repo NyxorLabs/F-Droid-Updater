@@ -1,4 +1,4 @@
-# Optional isolated admin listener. Use with compose.truenas.yml.
+# Optional isolated admin listener. Use with compose.yaml.
 services:
   updater:
     environment:

@@ -93,17 +93,8 @@ jobs:
           exit "$rc"
       - name: Validate Compose
         run: |
-          docker compose config --quiet
-          docker compose -f compose.yml -f compose.scheduler.yml config --quiet
-          docker compose -f compose.bootstrap.yml config --quiet
-          docker compose -f compose.install.yml --profile setup config --quiet
-          docker compose -f compose.truenas.yml config --quiet
-          docker compose -f compose.truenas.yml -f compose.admin.yml config --quiet
-          docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml --profile preview config --quiet
-          docker compose -p fdroid-fresh -f compose.migration.yml -f compose.fresh.yml -f compose.migration.scheduler.yml --profile preview config --quiet
-          docker compose -f compose.migration.yml --profile preview config --quiet
-          docker compose -f compose.migration.yml -f compose.migration.scheduler.yml --profile preview config --quiet
-          FDROID_BIND_ADDRESS=127.0.0.1 docker compose -f compose.migration.yml -f compose.migration.scheduler.yml -f compose.production.yml --profile preview config --quiet
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f deploy/examples/isolated-admin.yaml config --quiet
       - name: Test landing page catalog and connection links
         run: node --test tests-web/*.test.js
       - name: Run unit tests inside Docker
@@ -170,7 +161,7 @@ jobs:
               environment:
                 FDROID_ADMIN_PASSWORD: "${CI_ADMIN_PASSWORD:?}"
           YAML
-          dc=(docker compose -p fdroid-admin-ci -f compose.truenas.yml -f "$work/override.yml")
+          dc=(docker compose -p fdroid-admin-ci -f compose.yaml -f "$work/override.yml")
           cleanup() {
             "${dc[@]}" logs --tail=80 || true
             "${dc[@]}" down -v --remove-orphans || true
@@ -214,7 +205,7 @@ jobs:
           grep -q 'Settings saved' "$work/restarted.html"
           "${dc[@]}" exec -T updater python3 -c 'from pathlib import Path; assert not Path("/data/bootstrap/initialized").exists()'
           # Switch the same container and persistent volume to isolated mode.
-          isolated=("${dc[@]}" -f compose.admin.yml)
+          isolated=("${dc[@]}" -f deploy/examples/isolated-admin.yaml)
           "${isolated[@]}" up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 90 updater
           private=http://127.0.0.1:18092
           for i in $(seq 1 15); do

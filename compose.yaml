@@ -1,4 +1,4 @@
-# TrueNAS Custom App / Compose example for 2.1.0.
+# Docker Compose — F-Droid Updater 2.1.0. For TrueNAS use the standard Custom App form.
 # Use this tag from the registry only after publication. Before publication use only the exact CI candidate artifact in an isolated test.
 # Set a unique administrator password and use HTTPS through a trusted proxy.
 # Default: one named volume. Optionally add a second mount at /data/repository.

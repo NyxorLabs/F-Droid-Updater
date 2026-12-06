@@ -14,16 +14,16 @@ This guide is for a **new managed repository** or upgrades within 2.1. The stabl
 
 ## 2. Docker Compose
 
-Download compose.truenas.yml from the exact published 2.1 release, into a new dedicated directory. Do not mix deployment files from different versions. Check [releases](https://github.com/NyxorLabs/F-Droid-Updater/releases) and successful CI first.
+Download [compose.yaml](../compose.yaml) from the exact published 2.1 release, into a new dedicated directory. Do not mix deployment files from different versions. Check [releases](https://github.com/NyxorLabs/F-Droid-Updater/releases) and successful CI first.
 
 The example uses a named data volume and the image's default UID/GID 10001:10001. Set FDROID_ADMIN_PASSWORD to a unique long password. A literal dollar sign in a Compose value must be escaped as $$ when interpolation applies. Keep the file private.
 
 ```bash
-docker compose -f compose.truenas.yml config --quiet
-docker compose -f compose.truenas.yml pull
-docker compose -f compose.truenas.yml up -d
-docker compose -f compose.truenas.yml ps
-docker compose -f compose.truenas.yml logs --tail=50 updater
+docker compose -f compose.yaml config --quiet
+docker compose -f compose.yaml pull
+docker compose -f compose.yaml up -d
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs --tail=50 updater
 ```
 
 No separate setup job is needed. The default example bind is 127.0.0.1:18091, suitable for a local reverse proxy. If the proxy is on a different host, bind only to a reachable private interface and restrict the host firewall.
@@ -43,7 +43,7 @@ Public listener: internal TCP 8080. Repository URL, name, description, update in
 
 ### Separate admin port
 
-Set FDROID_ADMIN_PORT to 8081 and publish that port only to a trusted interface, for example 127.0.0.1:18092:8081. With Compose, the optional compose.admin.yml supplies this mapping; configure it using the same release as the primary Compose file. Public port 8080 then returns 404 for /admin and its subpaths; use the private listener for administration. Authentication and CSRF checks still apply. Use HTTPS if accessing it across a network.
+Set FDROID_ADMIN_PORT to 8081 and publish that port only to a trusted interface, for example 127.0.0.1:18092:8081. With Compose, the optional [deploy/examples/isolated-admin.yaml](../deploy/examples/isolated-admin.yaml) supplies this mapping; download it from the same release as the primary Compose file and preserve its relative path. Start with `docker compose -f compose.yaml -f deploy/examples/isolated-admin.yaml up -d`. Alternatively uncomment the private port and set FDROID_ADMIN_PORT in compose.yaml itself. Public port 8080 then returns 404 for /admin and its subpaths; use the private listener for administration. Authentication and CSRF checks still apply. Use HTTPS if accessing it across a network.
 
 ## 3. TrueNAS SCALE Custom App
 
@@ -102,7 +102,7 @@ APK signature and metadata inspection use an allowlisted child environment and a
 
 ### Administration navigation and language
 
-Use the links at the top of the administration page to jump to status, settings or applications and sources. The discovery wizard precedes the configured source list, so adding an application does not require scrolling past existing sources. Russian and English UI labels and common diagnostics are localized; package IDs, filenames, tags and user-provided descriptions are preserved verbatim. Unknown technical diagnostics remain available for troubleshooting. Narrow-screen layout and long APK names have targeted responsive styling; final browser and device acceptance remains necessary.
+Use the links at the top of the administration page to jump to status, settings or applications and sources. The discovery wizard precedes the configured source list, so adding an application does not require scrolling past existing sources. Russian and English UI labels and common diagnostics are localized; package IDs, filenames, tags and user-provided descriptions are preserved verbatim. Unknown technical diagnostics remain available for troubleshooting. Narrow-screen layout and long APK names have targeted responsive styling; browser and device acceptance should be repeated when upgrading to a new tested image.
 
 ### Filename filter resource budget and source settings
 
