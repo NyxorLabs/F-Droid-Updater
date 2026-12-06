@@ -605,6 +605,40 @@ class AdminTests(unittest.TestCase):
         saved = self.app.sources.read()[0]
         self.assertEqual((saved.release_channel, saved.release_tag), ("all", ""))
 
+    def test_namespaced_release_history_and_confirmation(self):
+        tag = "android/beta/v1.3.0"
+        bad_tag = "android/../v1"
+        releases = [{"tag_name": value, "draft": False, "prerelease": True,
+                     "assets": [{"name": "app.apk"}]} for value in (tag, bad_tag)]
+        form = {"csrf": self.app.csrf, "repository": "example/app"}
+        with patch.object(self.app.github, "releases", return_value=releases):
+            code, _, body = self.request("/admin/discover", "POST", values=dict(form, page="1"))
+            self.assertEqual(code, "200")
+            self.assertIn(f'name="tag" value="{tag}"', body)
+            self.assertNotIn(bad_tag, body)
+        assets = [Asset(17, "app-1.3.0.apk", 1024, None, "", tag, "example/app")]
+        with patch.object(self.app.github, "list_apks", return_value=assets) as lookup:
+            self.assertEqual(self.request("/admin/discover", "POST", values=dict(form, tag=bad_tag))[0], "400")
+            lookup.assert_not_called()
+            self.assertEqual(self.request("/admin/discover", "POST", values=dict(form, tag=tag))[0], "200")
+            lookup.assert_called_once_with("example/app", tag)
+        ticket, = self.app.discovery
+        app = App("org.example.app", "example/app", r"app-[0-9.]+\.apk", 3, "a"*64)
+        with patch("updater.admin.inspect_selected", side_effect=self.mocked_inspection(app)):
+            self.assertEqual(self.request("/admin/discover/add", "POST", values={
+                "csrf": self.app.csrf, "ticket": ticket, "asset": "17", "keep_versions": "3",
+                "release_channel": "fixed"})[0], "200")
+        self.assertEqual(self.confirm_review()[0], "303")
+        saved, = self.app.sources.read()
+        self.assertEqual((saved.release_channel, saved.release_tag), ("fixed", tag))
+        self.assertEqual(self.source_save(original=saved.id, release_channel="fixed",
+                                          release_tag="android/v1.4.0")[0], "303")
+        self.assertEqual(self.app.sources.read()[0].release_tag, "android/v1.4.0")
+        before = self.app.sources.path.read_bytes()
+        self.assertEqual(self.source_save(original=saved.id, release_channel="fixed",
+                                          release_tag=bad_tag)[0], "400")
+        self.assertEqual(self.app.sources.path.read_bytes(), before)
+
     def test_channel_validation_and_backward_compatible_source_edit(self):
         self.assertEqual(self.source_save(release_channel="fixed", release_tag="")[0], "400")
         self.assertEqual(self.source_save(release_channel="unknown")[0], "400")

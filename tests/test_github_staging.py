@@ -222,6 +222,54 @@ class ReleaseChannelTests(unittest.TestCase):
         with self.assertRaises(TransferError):
             client(Opener(Response(json.dumps(self.item("v2.4", draft=True)).encode()))).list_apks(APP.repository, "v2.4")
 
+    def test_namespaced_tag_encodes_once_and_preserves_original(self):
+        tag = "android/beta/v1.3.0+build.4"
+        item = self.item(tag, pre=True)
+        item["assets"][0]["browser_download_url"] = "https://evil.invalid/not-the-apk"
+        api = Opener(Response(json.dumps(item).encode()))
+        downloads = Opener(Response(DATA), Response(b"fixture signature"))
+        gh = client(api, downloads)
+        app = replace(APP, release_channel="fixed", release_tag=tag)
+        selected = gh.latest(app)
+        self.assertEqual(selected.tag, tag)
+        self.assertEqual(api.requests[0].full_url,
+            f"https://api.github.com/repos/{APP.repository}/releases/tags/android%2Fbeta%2Fv1.3.0%2Bbuild.4")
+        expected_url = f"https://github.com/{APP.repository}/releases/download/android%2Fbeta%2Fv1.3.0%2Bbuild.4/{selected.name}"
+        self.assertEqual(selected.url, expected_url)
+        with tempfile.TemporaryDirectory() as tmp:
+            path, digest, reused = stage(tmp, app, selected, gh)
+            self.assertEqual(path.read_bytes(), DATA)
+            self.assertEqual((digest, reused), (DIGEST, False))
+            self.assertEqual(json.loads((path.parent / "receipt.json").read_text())["tag"], tag)
+        self.assertEqual(gh.detached_signature(selected), b"fixture signature")
+        self.assertEqual([r.full_url for r in downloads.requests], [expected_url, expected_url + ".sig"])
+        self.assertTrue(all(r.get_header("Authorization") is None for r in downloads.requests))
+
+    def test_namespaced_tag_automatic_channels_and_picker(self):
+        tag = "android/releases/v2.0.0"
+        for channel in ("stable", "all", "prerelease", "fixed"):
+            with self.subTest(channel=channel):
+                item = self.item(tag, pre=channel != "stable")
+                body = [item] if channel in ("all", "prerelease") else item
+                app = replace(APP, release_channel=channel, release_tag=tag if channel == "fixed" else "")
+                self.assertEqual(client(Opener(Response(json.dumps(body).encode()))).latest(app).tag, tag)
+                kwargs = {"tag": tag} if channel == "fixed" else {"channel": channel}
+                self.assertEqual(client(Opener(Response(json.dumps(body).encode()))).list_apks(APP.repository, **kwargs)[0].tag, tag)
+
+    def test_invalid_or_mismatched_release_tag_rejected(self):
+        for tag in ("../v1", "release//v1", "release/../v1", "release%2Fv1",
+                    "release/v1?x=1", "release/v1#x", "release/v1.lock"):
+            with self.subTest(tag=tag):
+                api = Opener()
+                with self.assertRaises(TransferError):
+                    client(api).release(APP.repository, tag)
+                self.assertEqual(api.requests, [])
+                with self.assertRaises(TransferError):
+                    client(Opener(Response(json.dumps(self.item(tag)).encode()))).latest(APP)
+        api = Opener(Response(json.dumps(self.item("other/v1")).encode()))
+        with self.assertRaisesRegex(TransferError, "Invalid GitHub release object"):
+            client(api).release(APP.repository, "release/v1")
+
     def test_prerelease_pagination_and_no_fallback_to_stable(self):
         api = Opener(Response(json.dumps([self.item("v2.3")] * 20).encode()),
                      Response(json.dumps([self.item("v2.2", pre=True)]).encode()))

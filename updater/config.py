@@ -7,7 +7,22 @@ import yaml
 
 
 RELEASE_CHANNELS = ("stable", "prerelease", "all", "fixed")
-TAG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}"
+TAG_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.+/-]{0,127}"
+
+
+def valid_release_tag(tag):
+    """Accept the supported ASCII subset of Git tag names, including namespaces.
+
+    A tag is an opaque identifier, never a local filesystem path. Reject
+    empty or dot-prefixed components, Git-invalid ref syntax and URL escapes
+    before encoding the entire tag as a single URL path parameter.
+    """
+    if not isinstance(tag, str) or not re.fullmatch(TAG_PATTERN, tag):
+        return False
+    if ".." in tag or tag.endswith("."):
+        return False
+    return all(part and not part.startswith(".") and not part.endswith(".lock")
+               for part in tag.split("/"))
 
 
 class ConfigError(ValueError):
@@ -126,7 +141,7 @@ def validate_release_policy(channel, tag):
     if channel not in RELEASE_CHANNELS or not isinstance(tag, str):
         raise ConfigError("Invalid release channel")
     if channel == "fixed":
-        if not re.fullmatch(TAG_PATTERN, tag):
+        if not valid_release_tag(tag):
             raise ConfigError("A valid release tag is required for a fixed version")
     elif tag:
         raise ConfigError("Release tag is only allowed for a fixed version")

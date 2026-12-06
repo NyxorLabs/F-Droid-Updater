@@ -52,6 +52,27 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ConfigError):
                 parse_config({"apps": [dict(raw, **bad)]})
 
+    def test_namespaced_release_tag_validation(self):
+        from updater.config import parse_config, valid_release_tag
+        raw = yaml.safe_load(self.example.read_text())["apps"][0]
+        for tag in ("v2.4.4", "releases/v2.0.0", "android/beta/v1.3.0",
+                    "release/v1.2.3+build.4", "v" + "1"*127):
+            with self.subTest(tag=tag):
+                self.assertTrue(valid_release_tag(tag))
+                app, = parse_config({"apps": [dict(raw, release_channel="fixed", release_tag=tag)]})
+                self.assertEqual(app.release_tag, tag)
+        for tag in ("", "/v1", "release/", "release//v1", "release/../v1",
+                    "release/./v1", "release/.hidden", "release/a.lock/v1",
+                    "release/v1.lock", "release/v1.", "release/v..1",
+                    "release%2Fv1", "release/%252Fv1", "release\\v1",
+                    "release/v1?x=1", "release/v1#x", "release/v1\n",
+                    "release/v1 with space", "https://example.com/v1",
+                    "v" + "1"*128, None, 123):
+            with self.subTest(tag=tag):
+                self.assertFalse(valid_release_tag(tag))
+                with self.assertRaises(ConfigError):
+                    parse_config({"apps": [dict(raw, release_channel="fixed", release_tag=tag)]})
+
     def test_duplicate_ids(self):
         raw = yaml.safe_load(self.example.read_text())
         raw["apps"].append(raw["apps"][0])

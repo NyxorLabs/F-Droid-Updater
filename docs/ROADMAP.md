@@ -27,8 +27,8 @@ This roadmap tracks the 2.1 development series. Implemented functionality must p
 | UPDATE-006 | AUD-03: variant lifecycle | rc.3.1 CI and publication passed; final acceptance deferred |
 | UPDATE-007 | AUD-02: independent source updates | rc.3.2 CI and publication passed; final acceptance deferred |
 | SEC-003 | Audit: authorization throttling | rc.4 CI and publication passed; final acceptance deferred |
-| SEC-004 | Audit: parser environment isolation | rc.4.1 implementation; CI and final acceptance pending |
-| UPDATE-008 | Audit: slash in Git tags | Planned |
+| SEC-004 | Audit: parser environment isolation | rc.4.1 CI and publication passed; final acceptance deferred |
+| UPDATE-008 | Audit: slash in Git tags | rc.5 implementation; CI and final acceptance pending |
 | UI-001 | Audit: localization and mobile navigation | Planned |
 | INSTALL-002 | Official TrueNAS Community catalog submission | Planned |
 

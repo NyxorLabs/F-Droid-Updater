@@ -26,7 +26,7 @@ from .discover import inspect_selected, VariantConflict, review_patterns, check_
 from .sources import normalize_repository
 from .fresh import DEFAULT_DESCRIPTION, validate_repository_settings
 from .repository import RepositoryError
-from .config import ConfigError, RELEASE_CHANNELS, TAG_PATTERN, validate_release_policy
+from .config import ConfigError, RELEASE_CHANNELS, valid_release_tag, validate_release_policy
 from .sources import Sources, SOURCE_FIELDS, POLICY_FIELDS
 
 # A fixed inline script is allowed by its CSP hash, not unsafe-inline.
@@ -400,7 +400,7 @@ class Admin:
                     f'<input type="hidden" name="csrf" value="{self.csrf}">'
                     f'<input type="hidden" name="original" value="{original}">'
                     f'{inputs}{self.channel_select(data.get("release_channel", "stable"))}'
-                    f'<label>{t("Release tag (fixed version only)")}<input name="release_tag" value="{e("release_tag")}" maxlength="128" placeholder="2.4.4"></label>'
+                    f'<label>{t("Release tag (fixed version only)")}<input name="release_tag" value="{e("release_tag")}" maxlength="128" placeholder="android/v2.4.4"></label>'
                     f'<p class="note">{t("Changing the channel never downgrades a published APK.")}</p>'
                     f'<button type="submit">{t("Save changes" if app else "Add source")}</button></form>')
         output = [f'<section class="sources-panel"><h2>{t("GitHub sources")} ({len(apps)})</h2>']
@@ -550,7 +550,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
         for item in releases:
             tag = item.get("tag_name")
             if (item.get("draft") is not False or type(item.get("prerelease")) is not bool
-                    or not isinstance(tag, str) or not re.fullmatch(TAG_PATTERN, tag)):
+                    or not valid_release_tag(tag)):
                 continue
             date = str(item.get("published_at") or "")[:10]
             files = item.get("assets", [])
@@ -667,6 +667,7 @@ button.source-danger:hover:not(:disabled){{background:#bd4d4d22}}
                 tag = form["tag"][0] if "tag" in form else None
                 if tag is not None:
                     channel = "fixed"
+                    validate_release_policy(channel, tag)
                     assets = self.github.list_apks(repo, tag)
                 elif channel == "stable":
                     assets = self.github.list_apks(repo)

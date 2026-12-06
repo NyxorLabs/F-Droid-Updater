@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0-rc.5 (release candidate)
+
+- UPDATE-008 / AUD-04: support namespaced Git release tags in history, exact release selection, all automatic channels and persisted source configuration.
+- Centralize bounded ASCII tag validation; reject empty components, dot-prefixed components, invalid Git ref syntax and URL escape characters. Store the original tag and encode it once when constructing GitHub API and download URLs.
+- Extend regression tests for fixed and automatic channels, APK and detached signature URLs, staging receipts, history and confirmation forms, and invalid or mismatched tags.
+- UI-001 and final acceptance remain pending; stable is not promoted.
+
 ## 2.1.0-rc.4.1 (release candidate)
 
 - SEC-004 / audit SEC-02: stop APK verification tools from inheriting service credentials, arbitrary PATH, Java/Python options and unrelated environment variables.

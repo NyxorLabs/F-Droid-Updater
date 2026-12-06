@@ -9,7 +9,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .selection import select_asset, release_matches
-from .config import TAG_PATTERN, validate_release_policy
+from .config import valid_release_tag, validate_release_policy
 
 MAX_APK_BYTES = 2 * 1024**3
 MAX_JSON_BYTES = 8 * 1024**2
@@ -120,7 +120,7 @@ class GitHub:
         return self.retry(request)
 
     def release(self, repository, tag=None):
-        if tag is not None and (not isinstance(tag, str) or not re.fullmatch(TAG_PATTERN, tag)):
+        if tag is not None and not valid_release_tag(tag):
             raise TransferError("Invalid release tag")
         suffix = "/latest" if tag is None else "/tags/" + quote(tag, safe="")
         release = self.release_json(repository, suffix)
@@ -173,7 +173,7 @@ class GitHub:
     def make_asset(self, repository, release, asset):
         tag = release.get("tag_name")
         name, size, asset_id = asset["name"], asset.get("size"), asset.get("id")
-        if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}", tag):
+        if not valid_release_tag(tag):
             raise TransferError("Unsupported release tag")
         if type(size) is not int or not 0 < size <= MAX_APK_BYTES:
             raise TransferError("Invalid or oversized APK")
