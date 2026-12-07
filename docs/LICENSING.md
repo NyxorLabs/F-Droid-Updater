@@ -56,3 +56,7 @@ Alpha.4.1 adds the original OpenJDK `jar` launcher and available manual to the s
 ## Runtime data pruning (2.2.0-alpha.5)
 
 The runtime dpkg configuration excludes exactly /usr/share/unicode/BidiTest.txt and /usr/share/unicode/BidiCharacterTest.txt at installation. These are conformance-test datasets, not runtime character-property tables. The unicode-data package remains installed and included in security scans and exact source collection. Preserve UnicodeData.txt, the installed copyright and all other Unicode resources. Do not remove package metadata, notices or libraries. The exclusion configuration is part of the published project build sources.
+
+## Source publication and scanner verification (alpha.5.1)
+
+Authenticated GitHub release metadata is validated separately from anonymous download access. The public repository and exact tag are checked, SHA256SUMS is downloaded anonymously and checked against the release's authenticated asset digests, and an anonymous range GET verifies each asset's availability and full size without downloading the entire archive. No binary publication is permitted if these checks fail. The Trivy report now includes the OS package inventory; scripts/verify-scanned-sources.py compares source name and exact Debian source version for all specialized packages and the JRE against the tested image's dpkg inventory. Existing fixable HIGH/CRITICAL failure policy is unchanged.

@@ -92,7 +92,9 @@ jobs:
           fi
           exit "$rc"
       - name: Validate source publication script syntax
-        run: bash -n scripts/publish-source-materials.sh
+        run: |
+          bash -n scripts/publish-source-materials.sh scripts/scan-image.sh
+          python3 -m py_compile scripts/check-public-source-assets.py scripts/verify-scanned-sources.py
       - name: Validate Compose
         run: |
           docker compose -f compose.yaml config --quiet

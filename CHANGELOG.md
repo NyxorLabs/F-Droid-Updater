@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.5.1 (development prerelease)
+
+- SIZE-007: separate authenticated release metadata validation from anonymous source download checks. Avoid the anonymous GitHub REST API that returned HTTP 403 on two alpha.5 publication attempts; verify public repository, exact tag, image/revision, asset digests, anonymous SHA256SUMS and anonymous availability/total size of every source asset. Fail closed if any check fails.
+- Require the Trivy JSON OS package inventory to preserve the original Debian source names and versions of apksigner, androguard, fdroidserver, the OpenJDK tool package and JRE, independently comparing them to the tested image's dpkg inventory. Existing vulnerability thresholds are unchanged.
+- Alpha.5 passed all automated tests: 666,533,177 bytes, 261 packages, 145 HIGH and 8 CRITICAL unfixed findings. No application or runtime package changes in alpha.5.1. Complete CI, publication and physical acceptance remain pending.
+
 ## 2.2.0-alpha.5 (development prerelease)
 
 - SIZE-006: exclude only the two Unicode bidirectional conformance-test datasets at installation using explicit dpkg path-exclude rules. Retain the package, Unicode runtime tables, copyright, source collection and security inventory. The baseline audit measured 14,840,598 bytes for these files.

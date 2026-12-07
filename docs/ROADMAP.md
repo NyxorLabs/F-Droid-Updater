@@ -91,7 +91,7 @@ Baseline: 2.1.1-rc.2.1 on TrueNAS, amd64, source revision 4cd481b643a097774a8d1c
 | SIZE-003B | Headless-compatible APKSigner dependency-only Debian repack | alpha.2 verification PASS; 1,008,812,624 bytes, 352 packages; 364,535,256 bytes below baseline (26.54%); publication failed with GitHub API 403; alpha.3.1 subsequently published successfully |
 | SIZE-004 | Parser-only Androguard dependency profile | alpha.3.1 CI and publication PASS; 777,611,025 bytes, 262 packages; 595,736,855 bytes saved (43.38%); 145 HIGH and 8 CRITICAL unfixed findings |
 | SIZE-005 | Separate Java compilation and package original matching jarsigner launcher | alpha.4.1 CI and publication PASS; 681,373,586 bytes, 261 packages; 691,974,294 bytes saved (50.38%); 145 HIGH and 8 CRITICAL unfixed findings |
-| SIZE-006 | Exclude two Unicode conformance-test files using explicit dpkg rules | alpha.5 implementation; CI and exact size pending |
-| SIZE-007 | Compare exact images; full regression and TrueNAS/Android acceptance | Planned |
+| SIZE-006 | Exclude two Unicode conformance-test files using explicit dpkg rules | alpha.5 verification PASS; 666,533,177 bytes, 261 packages; 706,814,703 bytes saved (51.47%); publication blocked twice by anonymous REST HTTP 403 |
+| SIZE-007 | Compare exact images; scanner source identity, public asset availability, TrueNAS/Android acceptance | alpha.5.1 publication and scanner checks implemented; CI and physical acceptance pending |
 
 Use separate versioned experiments and retain the existing CI tests and publication gates. The 600–800 MB target is exploratory, not a guaranteed result. Never update latest with a development prerelease.

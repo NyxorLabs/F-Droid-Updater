@@ -21,6 +21,10 @@ docker save "$1" -o "$work/image.tar"
 # Preserve full machine-readable findings from this same tested image.
 if [[ -n "${2:-}" ]]; then
   "$work/trivy" image --input "$work/image.tar" --scanners vuln \
-    --severity HIGH,CRITICAL --format json --exit-code 0 --output "$2"
+    --severity HIGH,CRITICAL --list-all-pkgs --format json --exit-code 0 --output "$2"
   test -s "$2"
+  docker run --rm --network none --read-only --entrypoint dpkg-query "$1" \
+    -W -f='${binary:Package}\t${source:Package}\t${source:Version}\n' \
+    apksigner androguard fdroidserver fdroid-updater-jarsigner openjdk-21-jre-headless > "$work/source-inventory.tsv"
+  python3 "$(dirname "$0")/verify-scanned-sources.py" "$2" "$work/source-inventory.tsv"
 fi

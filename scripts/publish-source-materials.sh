@@ -96,13 +96,18 @@ if [[ "$draft" == true ]]; then
   gh release edit "$tag" --repo "$SOURCE_REPO" --draft=false --prerelease --latest=false
 fi
 
-# Prove anonymous access before allowing the main release and registry push.
-curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' \
-  "https://api.github.com/repos/$SOURCE_REPO/releases/tags/$tag" > "$work/public.json"
+# Authenticate release metadata separately from proof of anonymous asset access.
+# Shared runners can be blocked by the anonymous REST API (observed HTTP 403).
+# Never bypass actual public download checks or relax the identity/digest gates.
+gh api "repos/$SOURCE_REPO/releases/$release_id" > "$work/public.json"
 validate_metadata "$work/public.json" false
-# A pre-existing tag must not point at another source revision.
+gh api "repos/$SOURCE_REPO" | jq -e --arg repo "$SOURCE_REPO" \
+  '.full_name == $repo and .private == false and .archived == false and .disabled == false' >/dev/null
 test "$(gh api "repos/$SOURCE_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
-curl -fsSL --retry 3 \
+curl --disable -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 \
   "https://github.com/$SOURCE_REPO/releases/download/$tag/SHA256SUMS" -o "$work/public-sums"
 validate_manifest "$work/public.json" "$work/public-sums"
+# Independently verify that every public asset is downloadable without credentials.
+# A one-byte GET checks availability and total size without downloading gigabytes.
+python3 scripts/check-public-source-assets.py "$work/public.json" "$tag"
 printf 'Verified public source release: https://github.com/%s/releases/tag/%s\n' "$SOURCE_REPO" "$tag"
