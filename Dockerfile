@@ -3,11 +3,13 @@ FROM ${BASE_IMAGE} AS base
 # Choose the supported lightweight FontTools assignment-solver dependency
 # before APT resolves the rest of the runtime packages.
 RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/repack-apksigner-headless.sh,readonly \
+    --mount=type=bind,source=scripts/repack-androguard-parser.sh,target=/tmp/repack-androguard-parser.sh,readonly \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3-munkres \
     && sh /tmp/repack-apksigner-headless.sh /tmp/apksigner-headless.deb \
+    && sh /tmp/repack-androguard-parser.sh /tmp/androguard-parser.deb \
     && apt-get install -y --no-install-recommends \
-    /tmp/apksigner-headless.deb python3 python3-yaml python3-waitress ca-certificates aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
+    /tmp/apksigner-headless.deb /tmp/androguard-parser.deb python3 python3-yaml python3-waitress ca-certificates aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-munkres)" = installed \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-scipy 2>/dev/null || true)" != installed \
     && test "$(dpkg-query -W -f='${source:Package}' apksigner)" = android-platform-tools-apksig \
@@ -15,9 +17,15 @@ RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/re
     && for package in default-jre openjdk-21-jre libllvm19 mesa-libgallium libgtk-3-0t64; do \
          test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
        done \
+    && test "$(dpkg-query -W -f='${source:Package}' androguard)" = androguard \
+    && case "$(dpkg-query -W -f='${Version}' androguard)" in *+nyxor1) true;; *) false;; esac \
+    && for package in python3-ipython python3-matplotlib python3-networkx python3-pydot; do \
+         test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
+       done \
+    && python3 -c 'from androguard.core.bytecodes.apk import APK; from androguard.core.bytecodes.axml import AXMLParser, ARSCParser; from fdroidserver import common, update' \
     && apt-get check \
     && test -z "$(dpkg --audit)" \
-    && rm -f /tmp/apksigner-headless.deb \
+    && rm -f /tmp/apksigner-headless.deb /tmp/androguard-parser.deb \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \

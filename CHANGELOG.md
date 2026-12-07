@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.3 (development prerelease)
+
+- SIZE-004: experiment with a parser-only dependency profile for the authenticated Debian Androguard 3.4.0 alpha package. Exclude IPython, Matplotlib, NetworkX and Pydot, which implement interactive/reverse-engineering and graph features outside the Updater's supported APK metadata/resource path. Preserve the entire original package payload, notices, parser and exact Debian source version.
+- Require the original dependency list to match before repackaging, check package-manager consistency, verify parser imports, and require the four excluded packages to be absent in the final runtime. All existing signed APK, index and icon integration gates remain active.
+- Standalone Androguard analysis CLI features are not supported in this specialized image. Runtime compatibility, size savings, security scanner source-version coverage and physical acceptance remain to be verified.
+
 ## 2.2.0-alpha.2 (development prerelease)
 
 - SIZE-003B: repack the authenticated Debian APKSigner binary with a headless-compatible Java dependency (Debian bug #1152845). Keep its original payload byte-identical, preserve exact Debian source identity, and use a distinct local binary version suffix. Retain all signature checks and versioned corresponding-source publication.

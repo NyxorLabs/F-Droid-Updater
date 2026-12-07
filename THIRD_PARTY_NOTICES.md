@@ -9,7 +9,7 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 | Component | Upstream license (principal code) | Use / source |
 | --- | --- | --- |
 | fdroidserver | AGPL-3.0-or-later | Index generation and Python icon compatibility adapter; verification uses independent project code and OpenJDK; https://gitlab.com/fdroid/fdroidserver ; https://packages.debian.org/trixie/fdroidserver |
-| Androguard | Apache-2.0 (see installed notice) | APK resource resolution; https://github.com/androguard/androguard |
+| Androguard | Apache-2.0 (see installed notice) | APK resource resolution; https://github.com/androguard/androguard ; from 2.2.0-alpha.3 the original Debian payload is retained with a specialized parser-only dependency profile. Exact Debian source version, repack script and copyright notices are retained. The standalone reverse-engineering CLI is outside the supported runtime scope. |
 | CPython | PSF-2.0 and historical notices | Interpreter; https://docs.python.org/3/license.html |
 | PyYAML | MIT | Imported Python library; https://github.com/yaml/pyyaml |
 | Pillow | MIT-CMU (historically described as HPND) | Imported Python library; https://github.com/python-pillow/Pillow |
