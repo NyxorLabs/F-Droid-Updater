@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.5 (development prerelease)
+
+- SIZE-006: exclude only the two Unicode bidirectional conformance-test datasets at installation using explicit dpkg path-exclude rules. Retain the package, Unicode runtime tables, copyright, source collection and security inventory. The baseline audit measured 14,840,598 bytes for these files.
+- Require the excluded files to be absent and UnicodeData.txt and copyright to be present; check Unicode and FontTools path parsing in the isolated runtime, retaining all existing integration and publication gates.
+- Retain Git, Perl, SymPy, language tables, APK parser and cryptographic dependencies; further dependency surgery is deferred pending stronger evidence. Exact size and CI pending.
+
 ## 2.2.0-alpha.4.1 (development prerelease)
 
 - SIZE-005: include the original matching OpenJDK `jar` launcher alongside `jarsigner` in the tracked runtime package, now with local version suffix +nyxor2. fdroidserver 2.4.2 invokes `jar cf` to create the legacy index archive before signing (index.py). Alpha.4 passed unit tests but failed real index publication. Its logs redact subprocess output; the missing required launcher was independently identified from the upstream source.

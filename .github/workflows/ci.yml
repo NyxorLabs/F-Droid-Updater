@@ -198,6 +198,12 @@ jobs:
             rm -rf "$work"
             keytool -help >/dev/null 2>&1
             test -s /app/java/VerifyIndex.class
+            test ! -e /usr/share/unicode/BidiTest.txt
+            test ! -e /usr/share/unicode/BidiCharacterTest.txt
+            test -s /usr/share/unicode/UnicodeData.txt
+            test -s /usr/share/doc/unicode-data/copyright
+            test "$(dpkg-query -W -f="\${db:Status-Status}" unicode-data)" = installed
+            python3 -c "import unicodedata; from fontTools.svgLib.path import parse_path; from fontTools.pens.recordingPen import RecordingPen; p = RecordingPen(); parse_path(\"M0 0 L10 10 Z\", p); assert p.value; assert unicodedata.bidirectional(chr(0x05D0)) == \"R\"; assert unicodedata.name(chr(0x0410)) == \"CYRILLIC CAPITAL LETTER A\""
             python3 -c "import munkres, fontTools; assert munkres.Munkres().compute([[1, 5], [5, 1]]) == [(0, 0), (1, 1)]"
             dpkg-query -W -f="\${Installed-Size}\t\${Package}\t\${Version}\n" | sort -nr
           '

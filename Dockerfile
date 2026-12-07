@@ -15,7 +15,8 @@ RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/re
     --mount=type=bind,source=scripts/repack-androguard-parser.sh,target=/tmp/repack-androguard-parser.sh,readonly \
     --mount=type=bind,source=scripts/repack-fdroidserver-runtime.sh,target=/tmp/repack-fdroidserver-runtime.sh,readonly \
     --mount=type=bind,from=java-build,source=/build/jarsigner.deb,target=/tmp/jarsigner.deb,readonly \
-    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    printf '%s\n' 'path-exclude=/usr/share/unicode/BidiTest.txt' 'path-exclude=/usr/share/unicode/BidiCharacterTest.txt' > /etc/dpkg/dpkg.cfg.d/99-fdroid-updater-test-data \
+    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3-munkres \
     && sh /tmp/repack-apksigner-headless.sh /tmp/apksigner-headless.deb \
     && sh /tmp/repack-androguard-parser.sh /tmp/androguard-parser.deb \
@@ -46,6 +47,10 @@ RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/re
     && jar --version \
     && jarsigner -help >/dev/null \
     && keytool -help >/dev/null 2>&1 \
+    && test ! -e /usr/share/unicode/BidiTest.txt \
+    && test ! -e /usr/share/unicode/BidiCharacterTest.txt \
+    && test -s /usr/share/unicode/UnicodeData.txt \
+    && test -s /usr/share/doc/unicode-data/copyright \
     && apt-get check \
     && test -z "$(dpkg --audit)" \
     && rm -f /tmp/apksigner-headless.deb /tmp/androguard-parser.deb /tmp/fdroidserver-runtime.deb \
