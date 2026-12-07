@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0-alpha.2 (development prerelease)
+
+- SIZE-003B: repack the authenticated Debian APKSigner binary with a headless-compatible Java dependency (Debian bug #1152845). Keep its original payload byte-identical, preserve exact Debian source identity, and use a distinct local binary version suffix. Retain all signature checks and versioned corresponding-source publication.
+- Assert that full JRE, GTK and major Mesa/LLVM dependencies are absent, check dpkg/APT consistency, and record exact image size and package count. This is an experimental packaging change; CI and physical acceptance remain required.
+
 ## 2.2.0-alpha.1.1 (development prerelease)
 
 - Correct shell quoting of dpkg-query format variables in the new runtime footprint measurement. No runtime dependency or functional change from alpha.1.

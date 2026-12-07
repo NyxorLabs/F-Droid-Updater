@@ -87,8 +87,8 @@ Baseline: 2.1.1-rc.2.1 on TrueNAS, amd64, source revision 4cd481b643a097774a8d1c
 | --- | --- | --- |
 | SIZE-001 | Source and Dockerfile inventory | Done |
 | SIZE-002 | Actual image and package inventory | Done |
-| SIZE-003A | Prefer Munkres instead of SciPy for FontTools | alpha.1 implementation; CI and size measurement pending |
-| SIZE-003B | Evaluate headless Java alternative for APKSigner | Planned |
+| SIZE-003A | Prefer Munkres instead of SciPy for FontTools | alpha.1.1 CI and publication PASS; 1,274,319,307 bytes, 436 packages; 99,028,573 bytes smaller than baseline (7.21%) |
+| SIZE-003B | Headless-compatible APKSigner dependency-only Debian repack | alpha.2 implementation; CI and exact size pending |
 | SIZE-004 | Evaluate unnecessary Androguard dependencies | Planned |
 | SIZE-005 | Evaluate JDK/build-runtime separation | Planned |
 | SIZE-006 | Evaluate remaining unused resources | Planned |

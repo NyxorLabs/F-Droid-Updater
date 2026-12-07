@@ -2,12 +2,22 @@ ARG BASE_IMAGE=debian:13-slim
 FROM ${BASE_IMAGE} AS base
 # Choose the supported lightweight FontTools assignment-solver dependency
 # before APT resolves the rest of the runtime packages.
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/repack-apksigner-headless.sh,readonly \
+    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3-munkres \
+    && sh /tmp/repack-apksigner-headless.sh /tmp/apksigner-headless.deb \
     && apt-get install -y --no-install-recommends \
-    python3 python3-yaml python3-waitress ca-certificates apksigner aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
+    /tmp/apksigner-headless.deb python3 python3-yaml python3-waitress ca-certificates aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-munkres)" = installed \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-scipy 2>/dev/null || true)" != installed \
+    && test "$(dpkg-query -W -f='${source:Package}' apksigner)" = android-platform-tools-apksig \
+    && case "$(dpkg-query -W -f='${Version}' apksigner)" in *+nyxor1) true;; *) false;; esac \
+    && for package in default-jre openjdk-21-jre libllvm19 mesa-libgallium libgtk-3-0t64; do \
+         test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
+       done \
+    && apt-get check \
+    && test -z "$(dpkg --audit)" \
+    && rm -f /tmp/apksigner-headless.deb \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \

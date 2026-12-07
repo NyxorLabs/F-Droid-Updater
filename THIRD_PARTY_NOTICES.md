@@ -14,7 +14,7 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 | PyYAML | MIT | Imported Python library; https://github.com/yaml/pyyaml |
 | Pillow | MIT-CMU (historically described as HPND) | Imported Python library; https://github.com/python-pillow/Pillow |
 | python-qrcode | BSD-3-Clause, upstream notices | Imported Python library; https://github.com/lincolnloop/python-qrcode |
-| Android apksig/apksigner and aapt | principally Apache-2.0; component-specific notices apply | External tools; https://source.android.com/docs/setup/about/faqs ; https://packages.debian.org/trixie/apksigner |
+| Android apksig/apksigner and aapt | principally Apache-2.0; component-specific notices apply | External tools; https://source.android.com/docs/setup/about/faqs ; https://packages.debian.org/trixie/apksigner . Starting with 2.2.0-alpha.2, APKSigner is locally repackaged with a headless Java dependency only (Debian bug #1152845). The original executable payload and Debian notices are preserved; the exact upstream Debian source version and repackaging script are included in versioned source materials. |
 | OpenJDK | principally GPL-2.0 with Classpath exception, component-specific notices apply | External Java tools; https://openjdk.org/ |
 | GnuPG | principally GPL-3.0-or-later; component-specific notices apply | External signature verification tool; https://gnupg.org/ |
 | Waitress | ZPL-2.1; bundled wasyncore under Python-Rushing | WSGI server; https://github.com/Pylons/waitress ; https://packages.debian.org/trixie/python3-waitress ; full Debian copyright and license in `/usr/share/doc/python3-waitress/copyright` |
