@@ -49,7 +49,7 @@ class LocalTransfer:
 
 
 class SignedFlow(unittest.TestCase):
-    def make_apk(self, root, key, code, package=PACKAGE, webp=False, vector=False):
+    def make_apk(self, root, key, code, package=PACKAGE, webp=False, vector=False, gradient=False):
         work = root / f"build-{package}-{code}"
         work.mkdir()
         (work / "res" / "drawable").mkdir(parents=True)
@@ -72,6 +72,19 @@ class SignedFlow(unittest.TestCase):
     <path android:fillColor="#fff8fbff" android:pathData="M32,32 L76,32 L76,76 L32,76 Z"/>
 </vector>
 """)
+            if gradient:
+                (work / "res/color").mkdir()
+                (work / "res/color/fixture_gradient.xml").write_text("""
+<gradient xmlns:android="http://schemas.android.com/apk/res/android"
+    android:type="linear" android:startX="32" android:startY="54"
+    android:endX="76" android:endY="54" android:tileMode="clamp">
+    <item android:color="#ffff0000" android:offset="0"/>
+    <item android:color="#ff0000ff" android:offset="1"/>
+</gradient>
+""")
+                foreground = work / "res/drawable/icon_foreground.xml"
+                foreground.write_text(foreground.read_text().replace(
+                    'android:fillColor="#fff8fbff"', 'android:fillColor="@color/fixture_gradient"'))
         else:
             Image.new("RGB", (48, 48), (35, 91, 135)).save(
                 work / ("res/drawable/icon.webp" if webp else "res/drawable/icon.png"))
@@ -134,10 +147,23 @@ class SignedFlow(unittest.TestCase):
                 self.assertEqual(image.getpixel((0, 0))[3], 0)
             self.assertIsNone(fdroid_icons.render_xml_icon(apk, PACKAGE, "0"*64))
             self.assertIsNone(fdroid_icons.render_xml_icon(apk, "com.wrong.package", digest))
+            # A signed APK with a compiled XML gradient must also work inside the
+            # same confined worker; check both endpoints and the blended center.
+            apk = self.make_apk(root, key, 6, vector=True, gradient=True)
+            digest = sha256_file(apk)
+            png = fdroid_icons.render_xml_icon(apk, PACKAGE, digest)
+            self.assertIsNotNone(png, "Confined gradient icon render failed")
+            with Image.open(io.BytesIO(png)) as image:
+                left,center,right = (image.getpixel((x,96)) for x in (45,96,147))
+                self.assertGreater(left[0], left[2])
+                self.assertGreater(right[2], right[0])
+                self.assertTrue(90 < center[0] < 165 and 90 < center[2] < 165)
+                self.assertEqual(center[3], 255)
+                self.assertEqual(image.getpixel((0,0))[3], 0)
 
             class Client(LocalTransfer):
                 def latest(self, app):
-                    return Asset(5, apk.name, apk.stat().st_size, digest, "", "v5", app.repository)
+                    return Asset(6, apk.name, apk.stat().st_size, digest, "", "v6", app.repository)
             app = App(PACKAGE, "example/fixture", r"fixture-1\.0\.[0-9]+\.apk", 2, signer)
             data = root / "data"
             data.mkdir()
@@ -150,7 +176,7 @@ class SignedFlow(unittest.TestCase):
             index = read_object(current / "index-v2.json")
             icon = next(iter(index["packages"][PACKAGE]["metadata"]["icon"].values()))
             self.assertTrue(icon["name"].startswith("/icons/"))
-            self.assertEqual(sha256_file(current / f"{PACKAGE}_5.apk"), digest)
+            self.assertEqual(sha256_file(current / f"{PACKAGE}_6.apk"), digest)
             with make_server("127.0.0.1", 0, WebApp(None, paths["public"], root)) as server:
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -166,6 +192,15 @@ class SignedFlow(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(timeout=5)
+            before = current.readlink()
+            # Simulate upgrading an already published icon schema. Rebuild once
+            # using retained APK bytes, with no network client or key rotation.
+            marker = paths["state"] / "app-icon-schema.json"
+            marker.write_text(json.dumps({"schema": 2, "snapshot": current.resolve().name}))
+            self.assertTrue(managed_cycle(paths, config, [replace(app, enabled=False)], None))
+            self.assertNotEqual(current.readlink(), before)
+            self.assertEqual(sha256_file(current / f"{PACKAGE}_6.apk"), digest)
+            self.assertEqual(sha256_file(repo_key), key_hash)
             before = current.readlink()
             self.assertTrue(managed_cycle(paths, config, [replace(app, enabled=False)], None))
             self.assertEqual(current.readlink(), before)

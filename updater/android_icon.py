@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WEB-001B renderer, adapted from the verified OpenCode prototype.
 Use only through icon_worker.py, which confines the process before APK parsing.
-Supports square VectorDrawable with solid fills/strokes, groups with uniform
+Supports square VectorDrawable with solid and bounded linear-gradient fills/strokes, groups with uniform
 positive scales, clip-path, solid rectangular ShapeDrawable, and Adaptive Icon.
 Unsupported features are reported, not approximated silently. Not a complete
 Android Resources or Skia implementation.
@@ -29,7 +29,8 @@ FRAMEWORK = {0x0106000D: '#00000000'}  # android:color/transparent (AOSP public-
 AOSP_MASK = ('M50,0L92,0C96.42,0 100,4.58 100,8L100,92C100,96.42 96.42,100 92,100'
              'L8,100C4.58,100 0,96.42 0,92L0,8C0,4.42 4.42,0 8,0L50,0Z')
 REF = re.compile(r'@(?:(android):)?(?:0x)?([0-9a-f]{8})', re.I)
-RES_XML = re.compile(r'res/(?:[A-Za-z0-9_][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_][A-Za-z0-9_.+-]*\.xml')
+# AAPT2 generates local gradient XML files with names such as $icon__0.xml.
+RES_XML = re.compile(r'res/(?:[A-Za-z0-9_][A-Za-z0-9_.+-]*/)*[A-Za-z0-9_$][A-Za-z0-9_.$+-]*\.xml')
 NUM = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 PATH_COMMANDS = 'MmZzLlHhVvCcSsQqTtAa'
 PATH_TOKEN = re.compile(f'[{PATH_COMMANDS}]|{NUM.pattern}|[ ,\\t\\r\\n]+', re.ASCII)
@@ -144,6 +145,9 @@ class Resources:
         value = self.value(ref)
         if value.startswith('#'):
             return value
+        return self.xml(value)
+
+    def xml(self, value):
         need(RES_XML.fullmatch(value) is not None, 'expected a local XML drawable')
         if value not in self.xml_cache:
             need(len(self.xml_cache) < 24, 'drawable count limit')
@@ -196,6 +200,12 @@ destroy = bind('destroy', None, P)
 destroy_surface = bind('surface_destroy', None, P)
 surface_status = bind('surface_status', I, P)
 write_png = bind('surface_write_to_png_stream', I, P, WRITE, P)
+linear_pattern = bind('pattern_create_linear', P, D, D, D, D)
+pattern_status = bind('pattern_status', I, P)
+pattern_destroy = bind('pattern_destroy', None, P)
+pattern_add_stop = bind('pattern_add_color_stop_rgba', None, P, D, D, D, D, D)
+pattern_extend = bind('pattern_set_extend', None, P, I)
+set_source_pattern = bind('set_source', None, P, P)
 ops = {}
 for name, signature in {
     'save': (), 'restore': (), 'new_path': (), 'close_path': (), 'clip': (), 'fill': (),
@@ -299,8 +309,54 @@ class Canvas:
 
 
 def set_color(c, res, spec, opacity=1):
-    r,g,b,a = rgba(res.value(spec))
-    c.set_source_rgba(r,g,b,a*opacity)
+    value = res.value(spec)
+    if value.startswith('#'):
+        r,g,b,a = rgba(value)
+        c.set_source_rgba(r,g,b,a*opacity)
+        return
+    # Android compiled VectorDrawable fillColor can reference an XML gradient.
+    # Do not interpret arbitrary color state lists, themes or nested drawables.
+    node = res.xml(value)
+    need(node.tag == 'gradient', 'unsupported complex color')
+    a = attrs(node, {'type','startX','startY','endX','endY','tileMode',
+                     'startColor','centerColor','endColor'})
+    need(a.get('type','0') in ('0','linear') and a.get('tileMode','0') in ('0','clamp'),
+         'only clamped linear gradients are supported')
+    coords = tuple(scalar(a,k,0,-8192,8192) for k in ('startX','startY','endX','endY'))
+    need(coords[:2] != coords[2:], 'degenerate linear gradient')
+    for x,y in (coords[:2],coords[2:]):
+        xx,yy = D(x),D(y)
+        ops['user_to_device'](c.ctx,C.byref(xx),C.byref(yy))
+        need(abs(xx.value) <= DEVICE_BOUND and abs(yy.value) <= DEVICE_BOUND,
+             'transformed gradient coordinate limit')
+    stops = []
+    if len(node):
+        need(2 <= len(node) <= 32, 'gradient stop count limit')
+        for child in node:
+            need(child.tag == 'item' and len(child) == 0, 'unsupported gradient item')
+            item = attrs(child, {'color','offset'})
+            need(set(item) == {'color','offset'}, 'missing gradient item attributes')
+            offset = scalar(item,'offset',0,0,1)
+            need(not stops or offset >= stops[-1][0], 'unordered gradient stops')
+            stops.append((offset,rgba(res.value(item['color']))))
+    else:
+        need('startColor' in a and 'endColor' in a, 'missing gradient colors')
+        stops = [(0,rgba(res.value(a['startColor'])))]
+        if 'centerColor' in a:
+            stops.append((0.5,rgba(res.value(a['centerColor']))))
+        stops.append((1,rgba(res.value(a['endColor']))))
+    pattern = linear_pattern(*coords)
+    need(pattern, 'Cairo gradient allocation failed')
+    try:
+        need(not pattern_status(pattern), 'Cairo gradient error')
+        pattern_extend(pattern,3)  # CAIRO_EXTEND_PAD / Android CLAMP
+        for offset,(r,g,b,alpha) in stops:
+            pattern_add_stop(pattern,offset,r,g,b,alpha*opacity)
+        need(not pattern_status(pattern), 'Cairo gradient stop error')
+        set_source_pattern(c.ctx,pattern)
+        need(not c.status(), 'Cairo gradient source error')
+    finally:
+        pattern_destroy(pattern)
 
 
 def label_enum(spec, mapping):

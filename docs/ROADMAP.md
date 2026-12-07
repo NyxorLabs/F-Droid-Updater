@@ -92,6 +92,10 @@ Baseline: 2.1.1-rc.2.1 on TrueNAS, amd64, source revision 4cd481b643a097774a8d1c
 | SIZE-004 | Parser-only Androguard dependency profile | alpha.3.1 CI and publication PASS; 777,611,025 bytes, 262 packages; 595,736,855 bytes saved (43.38%); 145 HIGH and 8 CRITICAL unfixed findings |
 | SIZE-005 | Separate Java compilation and package original matching jarsigner launcher | alpha.4.1 CI and publication PASS; 681,373,586 bytes, 261 packages; 691,974,294 bytes saved (50.38%); 145 HIGH and 8 CRITICAL unfixed findings |
 | SIZE-006 | Exclude two Unicode conformance-test files using explicit dpkg rules | alpha.5 verification PASS; 666,533,177 bytes, 261 packages; 706,814,703 bytes saved (51.47%); publication blocked twice by anonymous REST HTTP 403 |
-| SIZE-007 | Compare exact images; scanner source identity, public asset availability, TrueNAS/Android acceptance | alpha.5.1 publication and scanner checks implemented; CI and physical acceptance pending |
+| SIZE-007 | Compare exact images; scanner source identity, public asset availability, TrueNAS/Android acceptance | alpha.5.1 CI and publication PASS; 666,525,088 bytes, 261 packages; exact Trivy source identities and anonymous source asset availability verified. Maintainer confirmed container runs; physical acceptance remains incomplete |
 
 Use separate versioned experiments and retain the existing CI tests and publication gates. The 600–800 MB target is exploratory, not a guaranteed result. Never update latest with a development prerelease.
+
+## ICON-002 — compiled VectorDrawable gradients
+
+BookFetch Android v1.1.0 uses adaptive vector icons with linear gradient fill colors, which the existing solid-color renderer rejects. Alpha.6 adds bounded linear gradients in the confined worker, increments the icon schema to rebuild retained APK icons once, and extends signed fixture integration coverage. Real BookFetch APK acceptance and complete CI pending. No new dependencies or change to signing/rollback policy.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.6 (development prerelease)
+
+- ICON-002: support bounded clamped linear-gradient VectorDrawable colors in the confined icon worker (BookFetch Android 1.1.0 uses these). Resolve compiled XML gradient resources, including AAPT2-generated dollar-prefixed names, and support explicit ordered stops or start/center/end colors using the existing Cairo library. Reject unsupported color types, tile modes, excessive stops and coordinates; retain syscall, memory, ZIP and timeout bounds.
+- Increment the managed icon schema to regenerate already-published icons once from retained APKs, without replacing APK bytes or signing credentials. Extend signed integration coverage to a compiled gradient fixture, pixel assertions, signed HTTP publication and schema upgrade without network.
+- Actual BookFetch APK acceptance and complete CI remain pending; no new runtime packages.
+
 ## 2.2.0-alpha.5.1 (development prerelease)
 
 - SIZE-007: separate authenticated release metadata validation from anonymous source download checks. Avoid the anonymous GitHub REST API that returned HTTP 403 on two alpha.5 publication attempts; verify public repository, exact tag, image/revision, asset digests, anonymous SHA256SUMS and anonymous availability/total size of every source asset. Fail closed if any check fails.
