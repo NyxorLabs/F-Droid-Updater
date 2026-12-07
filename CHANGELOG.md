@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0-alpha.3.1 (development prerelease)
+
+- SIZE-004: provide a bounded writable tmpfs for Androguard's tempfile initialization during the read-only, network-isolated runtime dependency check. Keep all existing assertions, signature tests and package gates. No application or runtime package changes.
+- Alpha.3 measured 777,611,017 bytes and 262 installed packages; all unit, web and signed integration tests passed, but the missing test tmpfs prevented remaining verification and publication.
+
 ## 2.2.0-alpha.3 (development prerelease)
 
 - SIZE-004: experiment with a parser-only dependency profile for the authenticated Debian Androguard 3.4.0 alpha package. Exclude IPython, Matplotlib, NetworkX and Pydot, which implement interactive/reverse-engineering and graph features outside the Updater's supported APK metadata/resource path. Preserve the entire original package payload, notices, parser and exact Debian source version.
