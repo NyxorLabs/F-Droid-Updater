@@ -1,15 +1,27 @@
 ARG BASE_IMAGE=debian:13-slim
+FROM ${BASE_IMAGE} AS java-build
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y  \
+    && apt-get install -y --no-install-recommends default-jdk-headless
+WORKDIR /build
+COPY java/VerifyIndex.java ./
+RUN javac --release 21 -d /build VerifyIndex.java
+COPY scripts/package-jarsigner.sh ./
+RUN sh package-jarsigner.sh /build/jarsigner.deb
+
 FROM ${BASE_IMAGE} AS base
 # Choose the supported lightweight FontTools assignment-solver dependency
 # before APT resolves the rest of the runtime packages.
 RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/repack-apksigner-headless.sh,readonly \
     --mount=type=bind,source=scripts/repack-androguard-parser.sh,target=/tmp/repack-androguard-parser.sh,readonly \
+    --mount=type=bind,source=scripts/repack-fdroidserver-runtime.sh,target=/tmp/repack-fdroidserver-runtime.sh,readonly \
+    --mount=type=bind,from=java-build,source=/build/jarsigner.deb,target=/tmp/jarsigner.deb,readonly \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3-munkres \
     && sh /tmp/repack-apksigner-headless.sh /tmp/apksigner-headless.deb \
     && sh /tmp/repack-androguard-parser.sh /tmp/androguard-parser.deb \
+    && sh /tmp/repack-fdroidserver-runtime.sh /tmp/fdroidserver-runtime.deb \
     && apt-get install -y --no-install-recommends \
-    /tmp/apksigner-headless.deb /tmp/androguard-parser.deb python3 python3-yaml python3-waitress ca-certificates aapt default-jdk-headless fdroidserver gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
+    /tmp/apksigner-headless.deb /tmp/androguard-parser.deb /tmp/fdroidserver-runtime.deb /tmp/jarsigner.deb python3 python3-yaml python3-waitress ca-certificates aapt default-jre-headless gnupg python3-qrcode libnss-wrapper libcairo2 python3-fonttools libseccomp2 \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-munkres)" = installed \
     && test "$(dpkg-query -W -f='${db:Status-Status}' python3-scipy 2>/dev/null || true)" != installed \
     && test "$(dpkg-query -W -f='${source:Package}' apksigner)" = android-platform-tools-apksig \
@@ -23,9 +35,19 @@ RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/re
          test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
        done \
     && python3 -c 'from androguard.core.bytecodes.apk import APK; from androguard.core.bytecodes.axml import AXMLParser, ARSCParser; from fdroidserver import common, update' \
+    && test "$(dpkg-query -W -f='${source:Package}' fdroidserver)" = fdroidserver \
+    && case "$(dpkg-query -W -f='${Version}' fdroidserver)" in *+nyxor1) true;; *) false;; esac \
+    && test "$(dpkg-query -W -f='${source:Package}' fdroid-updater-jarsigner)" = openjdk-21 \
+    && test "$(dpkg-query -W -f='${source:Version}' fdroid-updater-jarsigner)" = "$(dpkg-query -W -f='${source:Version}' openjdk-21-jre-headless)" \
+    && for package in default-jdk-headless openjdk-21-jdk-headless; do \
+         test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
+       done \
+    && ! command -v javac \
+    && jarsigner -help >/dev/null \
+    && keytool -help >/dev/null 2>&1 \
     && apt-get check \
     && test -z "$(dpkg --audit)" \
-    && rm -f /tmp/apksigner-headless.deb /tmp/androguard-parser.deb \
+    && rm -f /tmp/apksigner-headless.deb /tmp/androguard-parser.deb /tmp/fdroidserver-runtime.deb \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 updater \
@@ -42,8 +64,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/fdroid-updater/
 COPY LICENSES/ /usr/share/doc/fdroid-updater/LICENSES/
 COPY VERSION ./
 COPY updater/ updater/
-COPY java/ java/
-RUN javac java/VerifyIndex.java
+COPY --from=java-build /build/VerifyIndex.class java/VerifyIndex.class
 COPY web/ web/
 ARG SOURCE_REVISION
 ENV FDROID_SOURCE_REVISION=${SOURCE_REVISION}

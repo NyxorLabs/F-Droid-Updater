@@ -88,9 +88,9 @@ Baseline: 2.1.1-rc.2.1 on TrueNAS, amd64, source revision 4cd481b643a097774a8d1c
 | SIZE-001 | Source and Dockerfile inventory | Done |
 | SIZE-002 | Actual image and package inventory | Done |
 | SIZE-003A | Prefer Munkres instead of SciPy for FontTools | alpha.1.1 CI and publication PASS; 1,274,319,307 bytes, 436 packages; 99,028,573 bytes smaller than baseline (7.21%) |
-| SIZE-003B | Headless-compatible APKSigner dependency-only Debian repack | alpha.2 verification PASS; 1,008,812,624 bytes, 352 packages; 364,535,256 bytes below baseline (26.54%); publication status to confirm |
-| SIZE-004 | Parser-only Androguard dependency profile | alpha.3 measured 777,611,017 bytes and 262 packages; signed integration tests passed; read-only import check failed without tmpfs. alpha.3.1 fixes CI environment; complete verification pending |
-| SIZE-005 | Evaluate JDK/build-runtime separation | Planned |
+| SIZE-003B | Headless-compatible APKSigner dependency-only Debian repack | alpha.2 verification PASS; 1,008,812,624 bytes, 352 packages; 364,535,256 bytes below baseline (26.54%); publication failed with GitHub API 403; alpha.3.1 subsequently published successfully |
+| SIZE-004 | Parser-only Androguard dependency profile | alpha.3.1 CI and publication PASS; 777,611,025 bytes, 262 packages; 595,736,855 bytes saved (43.38%); 145 HIGH and 8 CRITICAL unfixed findings |
+| SIZE-005 | Separate Java compilation and package original matching jarsigner launcher | alpha.4 implementation; CI and exact size pending |
 | SIZE-006 | Evaluate remaining unused resources | Planned |
 | SIZE-007 | Compare exact images; full regression and TrueNAS/Android acceptance | Planned |
 

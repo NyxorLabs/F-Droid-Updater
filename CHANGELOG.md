@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0-alpha.4 (development prerelease)
+
+- SIZE-005: compile VerifyIndex in a separate Java builder. Keep the official Debian JRE and original jarsigner launcher, packaged with an exact matching JRE dependency and original OpenJDK source identity. Exclude full JDK and javac from the runtime.
+- Specialize fdroidserver's Java dependency for repository signing, preserving its original payload and source identity. Standalone Android app build commands are outside the Updater runtime scope.
+- Keep existing signed integration, HTTP, security and source-publication gates. Require package-manager consistency, original source metadata, functional signing tools and no runtime compiler. Compatibility and measured savings pending CI.
+
 ## 2.2.0-alpha.3.1 (development prerelease)
 
 - SIZE-004: provide a bounded writable tmpfs for Androguard's tempfile initialization during the read-only, network-isolated runtime dependency check. Keep all existing assertions, signature tests and package gates. No application or runtime package changes.

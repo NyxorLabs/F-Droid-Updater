@@ -8,14 +8,14 @@ For the previously distributed two-image 2.0.0 release, see its version-specific
 
 | Component | Upstream license (principal code) | Use / source |
 | --- | --- | --- |
-| fdroidserver | AGPL-3.0-or-later | Index generation and Python icon compatibility adapter; verification uses independent project code and OpenJDK; https://gitlab.com/fdroid/fdroidserver ; https://packages.debian.org/trixie/fdroidserver |
+| fdroidserver | AGPL-3.0-or-later | Index generation and Python icon compatibility adapter; verification uses independent project code and OpenJDK; https://gitlab.com/fdroid/fdroidserver ; https://packages.debian.org/trixie/fdroidserver ; alpha.4 specializes the Java dependency only, retaining the original payload, notices and exact Debian source version. |
 | Androguard | Apache-2.0 (see installed notice) | APK resource resolution; https://github.com/androguard/androguard ; from 2.2.0-alpha.3 the original Debian payload is retained with a specialized parser-only dependency profile. Exact Debian source version, repack script and copyright notices are retained. The standalone reverse-engineering CLI is outside the supported runtime scope. |
 | CPython | PSF-2.0 and historical notices | Interpreter; https://docs.python.org/3/license.html |
 | PyYAML | MIT | Imported Python library; https://github.com/yaml/pyyaml |
 | Pillow | MIT-CMU (historically described as HPND) | Imported Python library; https://github.com/python-pillow/Pillow |
 | python-qrcode | BSD-3-Clause, upstream notices | Imported Python library; https://github.com/lincolnloop/python-qrcode |
 | Android apksig/apksigner and aapt | principally Apache-2.0; component-specific notices apply | External tools; https://source.android.com/docs/setup/about/faqs ; https://packages.debian.org/trixie/apksigner . Starting with 2.2.0-alpha.2, APKSigner is locally repackaged with a headless Java dependency only (Debian bug #1152845). The original executable payload and Debian notices are preserved; the exact upstream Debian source version and repackaging script are included in versioned source materials. |
-| OpenJDK | principally GPL-2.0 with Classpath exception, component-specific notices apply | External Java tools; https://openjdk.org/ |
+| OpenJDK | principally GPL-2.0 with Classpath exception, component-specific notices apply | External Java tools; https://openjdk.org/ . From alpha.4 the original Debian JRE and original matching jarsigner launcher are distributed; the launcher is tracked in fdroid-updater-jarsigner with exact OpenJDK source identity and copied Debian copyright. The separate compiler stage is not shipped. |
 | GnuPG | principally GPL-3.0-or-later; component-specific notices apply | External signature verification tool; https://gnupg.org/ |
 | Waitress | ZPL-2.1; bundled wasyncore under Python-Rushing | WSGI server; https://github.com/Pylons/waitress ; https://packages.debian.org/trixie/python3-waitress ; full Debian copyright and license in `/usr/share/doc/python3-waitress/copyright` |
 | libnss-wrapper | See installed Debian copyright | Private NSS identity for arbitrary non-root UID/GID; https://packages.debian.org/trixie/libnss-wrapper ; full notice in `/usr/share/doc/libnss-wrapper/copyright` |
