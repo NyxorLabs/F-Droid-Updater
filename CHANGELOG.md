@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0-alpha.4.1 (development prerelease)
+
+- SIZE-005: include the original matching OpenJDK `jar` launcher alongside `jarsigner` in the tracked runtime package, now with local version suffix +nyxor2. fdroidserver 2.4.2 invokes `jar cf` to create the legacy index archive before signing (index.py). Alpha.4 passed unit tests but failed real index publication. Its logs redact subprocess output; the missing required launcher was independently identified from the upstream source.
+- Require `jar --version` in the build and create/list a fixture JAR in the read-only runtime CI check. Preserve all real signed integration tests, exact source accounting, copyright, and absence of javac. Reverify before publication.
+
 ## 2.2.0-alpha.4 (development prerelease)
 
 - SIZE-005: compile VerifyIndex in a separate Java builder. Keep the official Debian JRE and original jarsigner launcher, packaged with an exact matching JRE dependency and original OpenJDK source identity. Exclude full JDK and javac from the runtime.

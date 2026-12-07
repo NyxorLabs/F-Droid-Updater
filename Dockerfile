@@ -43,6 +43,7 @@ RUN --mount=type=bind,source=scripts/repack-apksigner-headless.sh,target=/tmp/re
          test "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed || exit 1; \
        done \
     && ! command -v javac \
+    && jar --version \
     && jarsigner -help >/dev/null \
     && keytool -help >/dev/null 2>&1 \
     && apt-get check \

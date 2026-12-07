@@ -189,7 +189,13 @@ jobs:
               test "$(dpkg-query -W -f="\${db:Status-Status}" "$package" 2>/dev/null || true)" != installed
             done
             if command -v javac; then exit 1; fi
+            jar --version
             jarsigner -help >/dev/null
+            work=$(mktemp -d)
+            printf "fixture\n" > "$work/index.xml"
+            jar cf "$work/index.jar" -C "$work" index.xml
+            jar tf "$work/index.jar" | grep -Fx index.xml
+            rm -rf "$work"
             keytool -help >/dev/null 2>&1
             test -s /app/java/VerifyIndex.class
             python3 -c "import munkres, fontTools; assert munkres.Munkres().compute([[1, 5], [5, 1]]) == [(0, 0), (1, 1)]"
